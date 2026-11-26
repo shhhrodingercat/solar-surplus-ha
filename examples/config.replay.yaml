@@ -1,0 +1,41 @@
+# Configurazione di esempio per tools/replay.py.
+# I valori sono quelli attualmente in uso sull'impianto: servono da punto di partenza
+# per tarare le soglie in dry-run.
+
+replay:
+  timezone: Europe/Rome
+  tick_s: 60                # risoluzione della simulazione
+  sunrise: "07:30"          # sole sopra l'orizzonte, ora locale (da adattare alla stagione)
+  sunset: "16:55"
+  connected: []             # finestre "HH:MM-HH:MM" con l'auto collegata; vuoto = sempre
+  production_entity: sensor.micro_inverter_power
+  meter_entity: sensor.contatore_potenza
+  meter_scale: 1000         # il contatore è in kW
+  wallbox_entity: sensor.wallbox_potenza   # opzionale: potenza reale per il confronto
+
+estimator:
+  min_production_w: 30      # sotto questa produzione il segno è noto (import)
+  min_load_w: 90            # consumo minimo plausibile della casa
+
+solar:
+  start_export_w: 300
+  stop_import_w: 800
+  boost_export_w: 1200
+  stop_delay_min: 60
+  base_current_a: 6
+  boost_current_a: 7
+  min_idle_after_stop_min: 0
+
+wallbox:
+  watts_per_amp: 200        # 6 A = 1200 W misurati
+  reboot_before_start: true
+  reboot_delay_s: 120
+  start_command_delay_s: 30
+  stop_latency_s: 30
+
+night:
+  min_battery_pct: 45
+  battery_capacity_kwh: 40
+  current_a: 10
+  ready_time: "07:30"
+  margin_min: 30
