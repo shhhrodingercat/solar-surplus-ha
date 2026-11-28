@@ -175,3 +175,25 @@ def test_idle_pause_after_stop(t0):
     c.evaluate(make_inputs(t0 + timedelta(minutes=1), sun_up=False))
     assert c.evaluate(make_inputs(t0 + timedelta(minutes=10))).mode is Mode.IDLE
     assert c.evaluate(make_inputs(t0 + timedelta(minutes=40))).mode is Mode.SOLAR
+
+
+def test_shadow_mode_does_not_block_charging_started_elsewhere(t0):
+    c = Controller(load_config())
+    d = c.evaluate(make_inputs(t0, wallbox_charging=True, net_meter_w=200, shadow=True))
+    assert not d.commands and not d.logs
+
+
+def test_reset_returns_to_idle_without_commands(t0):
+    c = Controller(load_config())
+    c.evaluate(make_inputs(t0))
+    d = c.reset(make_inputs(t0 + timedelta(minutes=5)), "start_failed", "Avvio non riuscito")
+    assert d.mode is Mode.IDLE and not d.commands
+    assert d.logs[0].level == "warning"
+
+
+def test_restore_keeps_the_session_alive_after_a_restart(t0):
+    c = Controller(load_config())
+    c.restore(Mode.SOLAR, t0 + timedelta(minutes=30), None)
+    d = c.evaluate(make_inputs(t0, wallbox_charging=True, production_w=1500, net_meter_w=1000,
+                               wallbox_w=1200))  # fmt: skip
+    assert d.mode is Mode.SOLAR and not any(k.kind is CommandKind.STOP for k in d.commands)

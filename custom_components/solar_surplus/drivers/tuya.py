@@ -1,0 +1,192 @@
+"""Driver per wallbox Tuya controllate tramite il cloud (proprietà `x_*`).
+
+Usa `tinytuya` (chiamate sincrone, eseguite in un executor): rinnova da solo il token.
+Le chiamate replicano quelle già in uso con AppDaemon: lettura delle proprietà dello shadow
+e scrittura con `shadow/properties/issue`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import Callable
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+
+from ..core import WallboxConfig
+from .base import CannotConnect, InvalidAuth, WallboxDriver, WallboxState
+
+_LOGGER = logging.getLogger(__name__)
+
+PROPERTIES_URL = "/v2.0/cloud/thing/{device_id}/shadow/properties"
+ISSUE_URL = "/v2.0/cloud/thing/{device_id}/shadow/properties/issue"
+WORKING = 300
+CONNECTED_FROM = 200
+
+
+def parse_properties(result: dict[str, Any]) -> WallboxState:
+    """Converte la risposta dello shadow in uno stato (funzione pura, testabile)."""
+    if not result.get("success", False):
+        raise CannotConnect(f"Risposta Tuya non riuscita: {result}")
+    properties = result.get("result", {}).get("properties", [])
+    if not properties:
+        raise CannotConnect("Proprietà Tuya vuote")
+    parsed = {item["code"]: item["value"] for item in properties}
+
+    work_state = int(parsed.get("x_work_state", 0))
+    try:
+        metrics = json.loads(parsed.get("x_metrics", "{}"))
+    except (TypeError, ValueError):
+        metrics = {}
+    l1 = metrics.get("L1", [0, 0, 0])
+    voltage = float(l1[0]) / 10 if len(l1) > 0 else 0.0
+    current = float(l1[1]) / 10 if len(l1) > 1 else 0.0
+    power = float(metrics.get("p", 0)) * 100
+    return WallboxState(
+        work_state=work_state,
+        debug=str(parsed.get("x_work_st_debug", "")),
+        connected=work_state >= CONNECTED_FROM,
+        charging=work_state == WORKING or power > 100,
+        setpoint_a=int(parsed.get("x_charge_current", 6)),
+        do_charge=bool(parsed.get("x_do_charge", False)),
+        power_w=power,
+        voltage_v=voltage,
+        current_a=current,
+    )
+
+
+class TuyaWallbox(WallboxDriver):
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        *,
+        region: str,
+        api_key: str,
+        api_secret: str,
+        device_id: str,
+        wallbox_cfg: Callable[[], WallboxConfig],
+    ) -> None:
+        self._hass = hass
+        self._region = region
+        self._key = api_key
+        self._secret = api_secret
+        self._device_id = device_id
+        self._cfg = wallbox_cfg
+        self._cloud: Any = None
+        self._lock = asyncio.Lock()
+        self._start_task: asyncio.Task[None] | None = None
+
+    # ------------------------------------------------------------------ cloud
+
+    def _connect_sync(self) -> Any:
+        import tinytuya  # import tardivo: la libreria stampa avvisi all'importazione
+
+        try:
+            cloud = tinytuya.Cloud(
+                apiRegion=self._region,
+                apiKey=self._key,
+                apiSecret=self._secret,
+                apiDeviceID=self._device_id,
+            )
+        except TypeError as err:
+            raise InvalidAuth(str(err)) from err
+        if not cloud.token:
+            error = getattr(cloud, "error", None) or {}
+            text = json.dumps(error) if error else "token non ottenuto"
+            lowered = text.lower()
+            if "sign" in lowered or "clientid" in lowered or "secret" in lowered:
+                raise InvalidAuth(text)
+            raise CannotConnect(text)
+        return cloud
+
+    def _request_sync(self, url: str, post: dict[str, Any] | None = None) -> dict[str, Any]:
+        if self._cloud is None:
+            self._cloud = self._connect_sync()
+        try:
+            result = (
+                self._cloud.cloudrequest(url, post=post) if post else self._cloud.cloudrequest(url)
+            )
+        except Exception as err:  # errori di rete della libreria
+            self._cloud = None
+            raise CannotConnect(str(err)) from err
+        if not isinstance(result, dict):
+            self._cloud = None
+            raise CannotConnect(f"Nessuna risposta da Tuya: {result!r}")
+        return result
+
+    async def _request(self, url: str, post: dict[str, Any] | None = None) -> dict[str, Any]:
+        async with self._lock:
+            return await self._hass.async_add_executor_job(self._request_sync, url, post)
+
+    async def _issue(self, properties: dict[str, Any]) -> None:
+        url = ISSUE_URL.format(device_id=self._device_id)
+        result = await self._request(url, {"properties": properties})
+        if result.get("success", False):
+            return
+        # formato alternativo, già usato dal vecchio driver
+        alternative = [{"code": code, "value": value} for code, value in properties.items()]
+        result = await self._request(url, {"properties": alternative})
+        if not result.get("success", False):
+            raise CannotConnect(f"Comando rifiutato da Tuya: {result}")
+
+    # ------------------------------------------------------------------ interfaccia
+
+    async def async_read(self) -> WallboxState:
+        result = await self._request(PROPERTIES_URL.format(device_id=self._device_id))
+        return parse_properties(result)
+
+    async def async_set_current(self, amps: int) -> None:
+        cfg = self._cfg()
+        amps = max(cfg.min_current_a, min(cfg.max_current_a, int(amps)))
+        await self._issue({"x_charge_current": amps})
+
+    async def async_start(self, amps: int) -> None:
+        await self._cancel_start()
+        self._start_task = self._hass.async_create_background_task(
+            self._start_sequence(amps), name="solar_surplus_start"
+        )
+
+    async def _start_sequence(self, amps: int) -> None:
+        cfg = self._cfg()
+        try:
+            await self.async_set_current(amps)
+            await asyncio.sleep(cfg.start_command_delay_s)
+            state = await self.async_read()
+            if state.work_state != WORKING and cfg.reboot_before_start:
+                _LOGGER.info(
+                    "Riavvio della wallbox prima dell'avvio (attesa %ss)", cfg.reboot_delay_s
+                )
+                await self.async_reboot()
+                await asyncio.sleep(cfg.reboot_delay_s)
+            await self._issue({"x_do_charge": True})
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            _LOGGER.exception("Avvio della ricarica non riuscito")
+
+    async def async_stop(self) -> None:
+        await self._cancel_start()
+        await self._issue({"x_do_charge": False})
+
+    async def async_reboot(self) -> None:
+        await self._issue({"x_do_reboot": True})
+
+    async def async_shutdown(self) -> None:
+        await self._cancel_start()
+
+    async def _cancel_start(self) -> None:
+        task, self._start_task = self._start_task, None
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    @property
+    def start_latency_s(self) -> float:
+        cfg = self._cfg()
+        return cfg.start_command_delay_s + (cfg.reboot_delay_s if cfg.reboot_before_start else 0)
+
+    async def async_validate(self) -> WallboxState:
+        """Controllo usato dal config flow: connessione e una lettura."""
+        return await self.async_read()

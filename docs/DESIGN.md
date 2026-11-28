@@ -1,6 +1,6 @@
 # Solar Surplus — design
 
-Versione consolidata, aggiornata alla fase 0. Sostituisce il documento di design
+Versione consolidata, aggiornata alla fase 1. Sostituisce il documento di design
 precedente, che aveva accumulato sezioni con precedenze.
 
 ## 1. Obiettivo e perimetro
@@ -59,8 +59,8 @@ all'ora in cui l'auto deve essere pronta, con un margine. Un avvio già passato 
 
 ## 5. Fasi
 
-0. **Core puro e replay** (questa versione).
-1. **Integrazione:** driver Tuya, config flow minimale, entità, solare, notte, regole a
+0. **Core puro e replay** (fatta).
+1. **Integrazione** (fatta, 0.2.0): driver Tuya, config flow minimale, entità, solare, notte, regole a
    finestra, dry-run, log, dashboard.
 2. **Elettrodomestici e allocatore:** auto prima, elettrodomestici dopo, friggitrice subito,
    FIFO con soglie a gradini e partenza forzata ai limiti di attesa.

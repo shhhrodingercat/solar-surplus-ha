@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Solar Surplus",
+        "description": "Tuya cloud credentials of the wallbox and path of the YAML configuration file (relative to the Home Assistant config folder).",
+        "data": {
+          "api_region": "Tuya region",
+          "api_key": "API key (Access ID)",
+          "api_secret": "API secret (Access Secret)",
+          "device_id": "Device ID",
+          "config_path": "YAML configuration file"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the wallbox through the Tuya cloud",
+      "invalid_auth": "Tuya credentials rejected",
+      "invalid_config": "The YAML configuration file is missing or invalid (see the log)"
+    },
+    "abort": {
+      "already_configured": "This wallbox is already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Solar Surplus",
+        "data": {
+          "config_path": "YAML configuration file"
+        }
+      }
+    },
+    "error": {
+      "invalid_config": "The YAML configuration file is missing or invalid (see the log)"
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "eu": "Europe",
+        "us": "Americas",
+        "cn": "China",
+        "in": "India"
+      }
+    }
+  }
+}

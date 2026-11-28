@@ -41,6 +41,8 @@ class NightConfig:
     phases: int = 1
     ready_time: str = "07:30"
     margin_min: float = 30.0
+    telework_check_time: str = "20:00"
+    plan_time: str = "21:00"
 
 
 @dataclass

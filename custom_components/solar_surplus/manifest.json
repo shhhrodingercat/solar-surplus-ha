@@ -1,12 +1,17 @@
 {
   "domain": "solar_surplus",
   "name": "Solar Surplus",
-  "codeowners": ["@shhhrodingercat"],
+  "codeowners": [
+    "@shhhrodingercat"
+  ],
+  "config_flow": true,
   "dependencies": [],
   "documentation": "https://github.com/shhhrodingercat/solar-surplus-ha",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/shhhrodingercat/solar-surplus-ha/issues",
-  "requirements": [],
-  "version": "0.1.0"
+  "requirements": [
+    "tinytuya==1.21.1"
+  ],
+  "version": "0.2.0"
 }

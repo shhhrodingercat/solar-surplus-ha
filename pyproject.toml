@@ -1,12 +1,13 @@
 [project]
 name = "solar-surplus-ha"
-version = "0.1.0"
+version = "0.2.0"
 description = "Gestione della ricarica dell'auto e degli elettrodomestici con il surplus solare, per Home Assistant"
 requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "pyyaml"]
+ha = ["pytest-homeassistant-custom-component==0.13.205", "tinytuya==1.21.1"]
 
 [tool.ruff]
 line-length = 100

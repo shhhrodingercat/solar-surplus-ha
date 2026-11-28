@@ -1,0 +1,109 @@
+# Dashboard Lovelace per Solar Surplus.
+# Impostazioni -> Dashboard -> Aggiungi dashboard (spunta "Mostra nella barra laterale"),
+# poi dal menu in alto a destra "Modifica" -> "Editor di configurazione grezzo" e incolla.
+# Usa solo carte standard.
+title: Solar Surplus
+views:
+  - title: Stato
+    path: stato
+    icon: mdi:solar-power
+    cards:
+      - type: entities
+        title: Controllo
+        entities:
+          - switch.solar_surplus_dry_run
+          - switch.solar_surplus_gestione_abilitata
+          - select.solar_surplus_modo_di_controllo
+          - number.solar_surplus_corrente_manuale
+          - switch.solar_surplus_salta_la_notte_di_stasera
+          - binary_sensor.solar_surplus_problema
+      - type: glance
+        title: Adesso
+        show_name: true
+        entities:
+          - entity: sensor.solar_surplus_modalita_attiva
+            name: Modalità
+          - entity: sensor.solar_surplus_potenza_wallbox
+            name: Auto
+          - entity: sensor.solar_surplus_surplus_lordo
+            name: Surplus
+          - entity: sensor.solar_surplus_import_al_punto_di_consegna
+            name: Import
+          - entity: sensor.solar_surplus_export_al_punto_di_consegna
+            name: Export
+      - type: entities
+        title: Timer e pianificazione
+        entities:
+          - binary_sensor.solar_surplus_timer_di_stop_attivo
+          - sensor.solar_surplus_scadenza_timer_di_stop
+          - binary_sensor.solar_surplus_domani_telelavoro_o_weekend
+          - sensor.solar_surplus_prossimo_avvio_notte
+      - type: history-graph
+        title: Potenze (12 ore)
+        hours_to_show: 12
+        entities:
+          - sensor.solar_surplus_surplus_lordo
+          - sensor.solar_surplus_potenza_wallbox
+          - sensor.solar_surplus_import_al_punto_di_consegna
+          - sensor.solar_surplus_consumo_casa_stimato
+      - type: markdown
+        title: Ultime decisioni
+        content: >-
+          {% set log = state_attr('sensor.solar_surplus_ultima_decisione', 'log') or [] %}
+          {% for e in log[:15] %}
+          - `{{ as_timestamp(e.time) | timestamp_custom('%H:%M:%S') }}` {{ e.message }}
+          {% endfor %}
+      - type: logbook
+        title: Registro
+        hours_to_show: 24
+        entities:
+          - sensor.solar_surplus_modalita_attiva
+
+  - title: Soglie
+    path: soglie
+    icon: mdi:tune
+    cards:
+      - type: entities
+        title: Ricarica solare
+        entities:
+          - number.solar_surplus_avvio_solare_export
+          - number.solar_surplus_stop_solare_import
+          - number.solar_surplus_salita_di_corrente_export
+          - number.solar_surplus_ritardo_timer_di_stop
+          - number.solar_surplus_pausa_dopo_uno_stop
+          - number.solar_surplus_corrente_solare_base
+          - number.solar_surplus_corrente_solare_alta
+      - type: entities
+        title: Ricarica notturna
+        entities:
+          - number.solar_surplus_batteria_minima_notte
+          - number.solar_surplus_corrente_notte
+          - number.solar_surplus_margine_notte
+          - time.solar_surplus_auto_pronta_alle
+      - type: entities
+        title: Stima e wallbox
+        entities:
+          - number.solar_surplus_consumo_minimo_casa
+          - switch.solar_surplus_riavvio_prima_dell_avvio
+          - button.solar_surplus_riavvia_wallbox
+          - button.solar_surplus_ripristina_impostazioni_da_yaml
+
+  - title: Diagnostica
+    path: diagnostica
+    icon: mdi:stethoscope
+    cards:
+      - type: entities
+        title: Wallbox
+        entities:
+          - sensor.solar_surplus_stato_wallbox
+          - binary_sensor.solar_surplus_auto_collegata
+          - binary_sensor.solar_surplus_in_carica
+          - sensor.solar_surplus_corrente_impostata
+          - sensor.solar_surplus_corrente_reale
+          - sensor.solar_surplus_tensione_wallbox
+      - type: entities
+        title: Sessione
+        entities:
+          - sensor.solar_surplus_energia_sessione_da_solare
+          - sensor.solar_surplus_energia_sessione_da_rete
+          - binary_sensor.solar_surplus_decisione_allineata_alla_wallbox

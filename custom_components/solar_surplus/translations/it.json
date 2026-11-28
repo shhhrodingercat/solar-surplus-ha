@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Solar Surplus",
+        "description": "Credenziali del cloud Tuya della wallbox e percorso del file YAML di configurazione (relativo alla cartella di configurazione di Home Assistant).",
+        "data": {
+          "api_region": "Regione Tuya",
+          "api_key": "API key (Access ID)",
+          "api_secret": "API secret (Access Secret)",
+          "device_id": "ID del dispositivo",
+          "config_path": "File YAML di configurazione"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossibile raggiungere la wallbox tramite il cloud Tuya",
+      "invalid_auth": "Credenziali Tuya rifiutate",
+      "invalid_config": "Il file YAML di configurazione manca o non è valido (vedi il log)"
+    },
+    "abort": {
+      "already_configured": "Questa wallbox è già configurata"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Solar Surplus",
+        "data": {
+          "config_path": "File YAML di configurazione"
+        }
+      }
+    },
+    "error": {
+      "invalid_config": "Il file YAML di configurazione manca o non è valido (vedi il log)"
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "eu": "Europa",
+        "us": "Americhe",
+        "cn": "Cina",
+        "in": "India"
+      }
+    }
+  }
+}

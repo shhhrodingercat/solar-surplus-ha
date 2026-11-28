@@ -59,3 +59,5 @@ class Inputs:
     enabled: bool = True
     car_battery_pct: float | None = None
     remaining_production_kwh: float | None = None
+    shadow: bool = False
+    """Dry-run: il sistema reale è governato da altro, la ricarica non autorizzata non si valuta."""

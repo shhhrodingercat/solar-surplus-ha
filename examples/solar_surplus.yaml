@@ -1,0 +1,60 @@
+# Configurazione di Solar Surplus.
+# Va copiata nella cartella di configurazione di Home Assistant (default: solar_surplus.yaml);
+# il percorso si indica nel config flow. Le credenziali Tuya NON vanno qui.
+#
+# I parametri delle sezioni estimator, solar, night e wallbox sono i valori predefiniti:
+# le soglie principali si modificano poi dalle entità (number) e il pulsante
+# "Ripristina impostazioni da YAML" riporta tutto ai valori di questo file.
+
+sources:
+  # Potenza prodotta dal microinverter. L'unità (W o kW) si ricava dal sensore.
+  production: sensor.micro_inverter_power
+  # Contatore sulla linea di casa. È non direzionale (valore assoluto) e va in kW:
+  # l'unità si ricava dal sensore, oppure si forza con scale (1000 = kW -> W).
+  meter:
+    entity_id: sensor.contatore_potenza
+    # scale: 1000
+  sun: sun.sun
+  car_battery: sensor.hb176fk_batteria           # opzionale: serve per la ricarica notturna
+  telework_calendar: calendar.telelavoro         # opzionale
+  # remaining_production: sensor.energy_production_today_remaining   # opzionale
+
+driver:
+  poll_idle_s: 300      # lettura del cloud Tuya a riposo
+  poll_active_s: 60     # durante una sessione
+  evaluate_s: 60        # frequenza con cui il controllore valuta
+  start_confirm_s: 180  # oltre la latenza di avvio, prima di dichiarare un avvio fallito
+
+estimator:
+  min_production_w: 30  # sotto questa produzione il segno è noto (import)
+  min_load_w: 90        # consumo minimo plausibile della casa
+
+solar:
+  start_export_w: 300
+  stop_import_w: 800
+  boost_export_w: 1200
+  stop_delay_min: 60
+  base_current_a: 6
+  boost_current_a: 7
+  min_idle_after_stop_min: 0
+  # min_remaining_production_kwh: 1.0   # richiede sources.remaining_production
+
+night:
+  min_battery_pct: 45
+  battery_capacity_kwh: 40
+  current_a: 10
+  voltage_v: 230
+  phases: 1
+  ready_time: "07:30"
+  margin_min: 30
+  telework_check_time: "20:00"
+  plan_time: "21:00"
+
+wallbox:
+  min_current_a: 6
+  max_current_a: 16
+  watts_per_amp: 200
+  reboot_before_start: true
+  reboot_delay_s: 120
+  start_command_delay_s: 30
+  stop_latency_s: 30

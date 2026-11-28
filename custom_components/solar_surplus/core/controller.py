@@ -75,6 +75,24 @@ class Controller:
         d.mode = self.mode
         return d
 
+    def reset(self, inp: Inputs, code: str, message: str) -> Decision:
+        """Riporta il controllore a idle senza inviare comandi (es. avvio non riuscito)."""
+        d = Decision(mode=self.mode)
+        self.mode = Mode.IDLE
+        self.stop_deadline = None
+        self.last_stop = inp.now
+        self._log(d, inp, "warning", code, message)
+        d.mode = self.mode
+        return d
+
+    def restore(
+        self, mode: Mode, stop_deadline: datetime | None, last_stop: datetime | None
+    ) -> None:
+        """Ripristina lo stato salvato (riavvio di Home Assistant a sessione in corso)."""
+        self.mode = mode
+        self.stop_deadline = stop_deadline
+        self.last_stop = last_stop
+
     # ------------------------------------------------------------------ valutazione
 
     def evaluate(self, inp: Inputs) -> Decision:
@@ -115,7 +133,7 @@ class Controller:
                     f"Ricarica solare avviata a {self.cfg.solar.base_current_a} A "
                     f"(export {est.export_w:.0f} W)",
                 )
-            elif inp.wallbox_charging and self._unauthorized_allowed(inp):
+            elif inp.wallbox_charging and not inp.shadow and self._unauthorized_allowed(inp):
                 self._command(d, CommandKind.STOP, None, "unauthorized")
                 self._log(
                     d,
