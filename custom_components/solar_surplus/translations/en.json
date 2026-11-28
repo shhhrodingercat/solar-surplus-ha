@@ -3,20 +3,33 @@
     "step": {
       "user": {
         "title": "Solar Surplus",
-        "description": "Tuya cloud credentials of the wallbox and path of the YAML configuration file (relative to the Home Assistant config folder).",
+        "description": "Tuya cloud credentials of the wallbox.",
         "data": {
           "api_region": "Tuya region",
           "api_key": "API key (Access ID)",
           "api_secret": "API secret (Access Secret)",
-          "device_id": "Device ID",
-          "config_path": "YAML configuration file"
+          "device_id": "Device ID"
+        }
+      },
+      "sources": {
+        "title": "Measurements",
+        "description": "Choose the sensors to read. Nothing else is required: thresholds can be changed later from the integration's entities.",
+        "data": {
+          "production": "Solar production sensor (W or kW)",
+          "meter": "House meter sensor (W or kW, absolute value)",
+          "sun": "Sun entity",
+          "car_battery": "Car battery sensor (optional, for night charging)",
+          "remaining_production": "Remaining production today (optional)",
+          "telework_calendar": "Telework calendar (optional)",
+          "config_path": "Advanced YAML file (optional, leave empty)"
         }
       }
     },
     "error": {
       "cannot_connect": "Cannot reach the wallbox through the Tuya cloud",
       "invalid_auth": "Tuya credentials rejected",
-      "invalid_config": "The YAML configuration file is missing or invalid (see the log)"
+      "invalid_config": "The YAML file is missing or invalid (see the log)",
+      "invalid_sources": "The selected sensors are not valid"
     },
     "abort": {
       "already_configured": "This wallbox is already configured"
@@ -27,12 +40,19 @@
       "init": {
         "title": "Solar Surplus",
         "data": {
-          "config_path": "YAML configuration file"
+          "production": "Solar production sensor (W or kW)",
+          "meter": "House meter sensor (W or kW, absolute value)",
+          "sun": "Sun entity",
+          "car_battery": "Car battery sensor (optional, for night charging)",
+          "remaining_production": "Remaining production today (optional)",
+          "telework_calendar": "Telework calendar (optional)",
+          "config_path": "Advanced YAML file (optional, leave empty)"
         }
       }
     },
     "error": {
-      "invalid_config": "The YAML configuration file is missing or invalid (see the log)"
+      "invalid_config": "The YAML file is missing or invalid (see the log)",
+      "invalid_sources": "The selected sensors are not valid"
     }
   },
   "selector": {

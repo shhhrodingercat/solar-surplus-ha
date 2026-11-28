@@ -1,6 +1,6 @@
 [project]
 name = "solar-surplus-ha"
-version = "0.2.0"
+version = "0.2.1"
 description = "Gestione della ricarica dell'auto e degli elettrodomestici con il surplus solare, per Home Assistant"
 requires-python = ">=3.12"
 dependencies = []

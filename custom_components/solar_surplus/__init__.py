@@ -17,11 +17,12 @@ from .const import (
     CONF_CONFIG_PATH,
     CONF_DEVICE_ID,
     CONF_DRIVER,
+    CONF_SOURCES,
     DEFAULT_DRIVER,
 )
 from .drivers import DRIVERS, CannotConnect, InvalidAuth
 from .manager import SolarSurplusManager
-from .yaml_config import ConfigError, load_yaml_config
+from .yaml_config import ConfigError, build_sources, load_yaml_config
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,9 +45,11 @@ def resolve_config_path(hass: HomeAssistant, value: str) -> str:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SolarSurplusConfigEntry) -> bool:
-    path = resolve_config_path(hass, entry.data[CONF_CONFIG_PATH])
+    raw_path = (entry.data.get(CONF_CONFIG_PATH) or "").strip()
+    path = resolve_config_path(hass, raw_path) if raw_path else ""
     try:
-        loaded = await hass.async_add_executor_job(load_yaml_config, path)
+        fallback = build_sources(entry.data.get(CONF_SOURCES) or {})
+        loaded = await hass.async_add_executor_job(load_yaml_config, path, fallback)
     except ConfigError as err:
         raise ConfigEntryError(str(err)) from err
 

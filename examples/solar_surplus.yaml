@@ -1,23 +1,25 @@
-# Configurazione di Solar Surplus.
-# Va copiata nella cartella di configurazione di Home Assistant (default: solar_surplus.yaml);
-# il percorso si indica nel config flow. Le credenziali Tuya NON vanno qui.
+# File di configurazione AVANZATO e FACOLTATIVO di Solar Surplus.
 #
-# I parametri delle sezioni estimator, solar, night e wallbox sono i valori predefiniti:
-# le soglie principali si modificano poi dalle entità (number) e il pulsante
+# L'integrazione funziona senza questo file: le sorgenti si scelgono nel config flow e tutti i
+# parametri hanno valori predefiniti (quelli di questo esempio). Serve solo per cambiare i valori
+# predefiniti, gli intervalli o le sorgenti in blocco. Per usarlo, copialo nella cartella di
+# configurazione di Home Assistant e indica il nome del file nel config flow (o nelle opzioni).
+# Le credenziali Tuya NON vanno qui.
+#
+# Le soglie principali si modificano poi dalle entità (number) e il pulsante
 # "Ripristina impostazioni da YAML" riporta tutto ai valori di questo file.
+# Modificare il file richiede di ricaricare l'integrazione.
 
-sources:
-  # Potenza prodotta dal microinverter. L'unità (W o kW) si ricava dal sensore.
-  production: sensor.micro_inverter_power
-  # Contatore sulla linea di casa. È non direzionale (valore assoluto) e va in kW:
-  # l'unità si ricava dal sensore, oppure si forza con scale (1000 = kW -> W).
-  meter:
-    entity_id: sensor.contatore_potenza
-    # scale: 1000
-  sun: sun.sun
-  car_battery: sensor.hb176fk_batteria           # opzionale: serve per la ricarica notturna
-  telework_calendar: calendar.telelavoro         # opzionale
-  # remaining_production: sensor.energy_production_today_remaining   # opzionale
+# Le sorgenti si scelgono nel config flow. Se le indichi qui, hanno la precedenza.
+# sources:
+#   production: sensor.micro_inverter_power   # l'unità (W o kW) si ricava dal sensore
+#   meter:                                    # contatore non direzionale, in kW
+#     entity_id: sensor.contatore_potenza
+#     # scale: 1000                           # per forzare il fattore verso i W
+#   sun: sun.sun
+#   car_battery: sensor.hb176fk_batteria            # opzionale: ricarica notturna
+#   telework_calendar: calendar.telelavoro          # opzionale
+#   remaining_production: sensor.energy_production_today_remaining   # opzionale
 
 driver:
   poll_idle_s: 300      # lettura del cloud Tuya a riposo

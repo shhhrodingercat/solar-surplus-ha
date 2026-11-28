@@ -79,39 +79,56 @@ def _optional_entity(raw: dict[str, Any], key: str) -> str | None:
     return value
 
 
-def parse_config(data: Any) -> LoadedConfig:
+SOURCE_KEYS = (
+    "production",
+    "meter",
+    "sun",
+    "car_battery",
+    "remaining_production",
+    "telework_calendar",
+)
+
+
+def build_sources(raw_sources: Any) -> Sources:
+    """Costruisce le sorgenti da una mappa (file YAML o voce di configurazione)."""
+    if not isinstance(raw_sources, dict):
+        raise ConfigError("Manca la sezione 'sources'")
+    extra = set(raw_sources) - set(SOURCE_KEYS)
+    if extra:
+        raise ConfigError(f"sources: chiavi sconosciute {sorted(extra)}")
+    for required in ("production", "meter"):
+        if required not in raw_sources:
+            raise ConfigError(f"sources.{required} è obbligatorio")
+    return Sources(
+        production=_power_source(raw_sources["production"], "production"),
+        meter=_power_source(raw_sources["meter"], "meter"),
+        sun=raw_sources.get("sun") or "sun.sun",
+        car_battery=_optional_entity(raw_sources, "car_battery"),
+        remaining_production=_optional_entity(raw_sources, "remaining_production"),
+        telework_calendar=_optional_entity(raw_sources, "telework_calendar"),
+    )
+
+
+def parse_config(data: Any, fallback_sources: Sources | None = None) -> LoadedConfig:
+    """Interpreta il contenuto del file YAML.
+
+    Con `fallback_sources` (le sorgenti scelte nel config flow) il file è facoltativo e la
+    sezione `sources` può mancare: se presente, ha la precedenza.
+    """
+    if data is None and fallback_sources is not None:
+        data = {}
     if not isinstance(data, dict):
         raise ConfigError("Il file di configurazione deve contenere una mappa")
     unknown = set(data) - TOP_LEVEL
     if unknown:
         raise ConfigError(f"Sezioni sconosciute: {sorted(unknown)}")
 
-    raw_sources = data.get("sources")
-    if not isinstance(raw_sources, dict):
+    if "sources" in data:
+        sources = build_sources(data["sources"])
+    elif fallback_sources is not None:
+        sources = fallback_sources
+    else:
         raise ConfigError("Manca la sezione 'sources'")
-    allowed = {
-        "production",
-        "meter",
-        "sun",
-        "car_battery",
-        "remaining_production",
-        "telework_calendar",
-    }
-    extra = set(raw_sources) - allowed
-    if extra:
-        raise ConfigError(f"sources: chiavi sconosciute {sorted(extra)}")
-    for required in ("production", "meter"):
-        if required not in raw_sources:
-            raise ConfigError(f"sources.{required} è obbligatorio")
-
-    sources = Sources(
-        production=_power_source(raw_sources["production"], "production"),
-        meter=_power_source(raw_sources["meter"], "meter"),
-        sun=raw_sources.get("sun", "sun.sun"),
-        car_battery=_optional_entity(raw_sources, "car_battery"),
-        remaining_production=_optional_entity(raw_sources, "remaining_production"),
-        telework_calendar=_optional_entity(raw_sources, "telework_calendar"),
-    )
 
     raw_driver = data.get("driver") or {}
     if not isinstance(raw_driver, dict):
@@ -131,8 +148,15 @@ def parse_config(data: Any) -> LoadedConfig:
     return LoadedConfig(core=core, core_raw=core_raw, sources=sources, driver=driver)
 
 
-def load_yaml_config(path: str | Path) -> LoadedConfig:
-    """Legge il file (operazione bloccante, da eseguire in un executor)."""
+def load_yaml_config(
+    path: str | Path | None, fallback_sources: Sources | None = None
+) -> LoadedConfig:
+    """Legge il file facoltativo (operazione bloccante, da eseguire in un executor).
+
+    Senza percorso si usano i valori predefiniti e le sorgenti del config flow.
+    """
+    if not path:
+        return parse_config({}, fallback_sources)
     try:
         with open(path, encoding="utf-8") as fh:
             data = yaml.safe_load(fh)
@@ -140,4 +164,4 @@ def load_yaml_config(path: str | Path) -> LoadedConfig:
         raise ConfigError(f"File di configurazione non trovato: {path}") from err
     except yaml.YAMLError as err:
         raise ConfigError(f"YAML non valido in {path}: {err}") from err
-    return parse_config(data)
+    return parse_config(data, fallback_sources)

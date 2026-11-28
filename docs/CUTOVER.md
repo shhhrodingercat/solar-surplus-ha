@@ -3,7 +3,7 @@
 ## Prima di tutto
 
 1. **Ruota le credenziali Tuya** (Access Secret): quelle vecchie sono comparse in chiaro e vanno
-   considerate compromesse. Usa le nuove nel config flow.
+   considerate compromesse. Usa le nuove nel config flow. Non serve nessun file di configurazione.
 2. Installa l'integrazione e lasciala in **dry-run** (è lo stato iniziale).
 
 ## Durante il dry-run

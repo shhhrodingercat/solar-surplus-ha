@@ -23,20 +23,21 @@ entità, soglie modificabili e dashboard. Gli elettrodomestici arrivano nella fa
 
 1. HACS → menu → *Repository personalizzati* → URL di questo repository, categoria
    *Integrazione* → scarica → riavvia Home Assistant.
-2. Copia `examples/solar_surplus.yaml` nella cartella di configurazione di Home Assistant e
-   correggi le entità in `sources`.
-3. *Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Solar Surplus*: regione Tuya,
-   Access ID, Access Secret, ID del dispositivo e nome del file YAML. Le credenziali restano
-   nell'integrazione, non nel YAML.
-4. Importa la dashboard da `examples/dashboard.yaml` (vedi il file per i passi).
-5. Lascia l'integrazione in **dry-run** per qualche giorno e confronta con il sistema attuale
+2. *Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Solar Surplus*. Primo passo:
+   regione Tuya, Access ID, Access Secret e ID del dispositivo. Secondo passo: i sensori di
+   produzione e del contatore (più, se vuoi, sole, batteria dell'auto, calendario telelavoro).
+   Non serve nessun file.
+3. Importa la dashboard da `examples/dashboard.yaml` (vedi il file per i passi).
+4. Lascia l'integrazione in **dry-run** per qualche giorno e confronta con il sistema attuale
    (`docs/CUTOVER.md`).
 
 ## Configurazione
 
-Il file YAML contiene la struttura (sorgenti, intervalli) e i valori predefiniti. Le soglie
-principali sono entità `number` e il pulsante *Ripristina impostazioni da YAML* riporta tutto ai
-valori del file. Modificare il YAML richiede di ricaricare l'integrazione.
+Tutto ha valori predefiniti. Le sorgenti si cambiano dalle opzioni dell'integrazione e le soglie
+principali sono entità `number`, modificabili dalla dashboard. Un file YAML **facoltativo**
+(`examples/solar_surplus.yaml`) serve solo per cambiare i valori predefiniti, gli intervalli o le
+sorgenti in blocco: si indica nel config flow o nelle opzioni, e il pulsante *Ripristina
+impostazioni da YAML* riporta tutto ai valori del file (o a quelli predefiniti).
 
 ## Replay
 

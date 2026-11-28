@@ -169,3 +169,23 @@ async def test_night_skipped_when_telework(hass, integration):
     await mgr._night_plan(dt_util.now())
     assert mgr.night_plan_start is None
     assert "night_not_needed" in [e["code"] for e in mgr.log]
+
+
+async def test_optional_yaml_overrides_the_defaults(hass, fake_driver, tmp_path):
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.solar_surplus.const import DOMAIN
+
+    from .conftest import entry_data
+
+    path = tmp_path / "cfg.yaml"
+    path.write_text("solar:\n  start_export_w: 1234\n")
+    set_sources(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=entry_data(path), unique_id="dev123")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.cfg.solar.start_export_w == 1234
+    assert float(hass.states.get("number.solar_surplus_avvio_solare_export").state) == 1234
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

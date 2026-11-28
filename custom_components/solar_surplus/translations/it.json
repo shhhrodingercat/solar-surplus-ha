@@ -3,20 +3,33 @@
     "step": {
       "user": {
         "title": "Solar Surplus",
-        "description": "Credenziali del cloud Tuya della wallbox e percorso del file YAML di configurazione (relativo alla cartella di configurazione di Home Assistant).",
+        "description": "Credenziali del cloud Tuya della wallbox.",
         "data": {
           "api_region": "Regione Tuya",
           "api_key": "API key (Access ID)",
           "api_secret": "API secret (Access Secret)",
-          "device_id": "ID del dispositivo",
-          "config_path": "File YAML di configurazione"
+          "device_id": "ID del dispositivo"
+        }
+      },
+      "sources": {
+        "title": "Misure",
+        "description": "Scegli i sensori da leggere. Non serve altro: le soglie si cambiano poi dalle entità dell'integrazione.",
+        "data": {
+          "production": "Sensore di produzione solare (W o kW)",
+          "meter": "Sensore del contatore di casa (W o kW, valore assoluto)",
+          "sun": "Entità del sole",
+          "car_battery": "Sensore batteria dell'auto (opzionale, per la ricarica notturna)",
+          "remaining_production": "Produzione residua di oggi (opzionale)",
+          "telework_calendar": "Calendario telelavoro (opzionale)",
+          "config_path": "File YAML avanzato (opzionale, lascia vuoto)"
         }
       }
     },
     "error": {
       "cannot_connect": "Impossibile raggiungere la wallbox tramite il cloud Tuya",
       "invalid_auth": "Credenziali Tuya rifiutate",
-      "invalid_config": "Il file YAML di configurazione manca o non è valido (vedi il log)"
+      "invalid_config": "Il file YAML manca o non è valido (vedi il log)",
+      "invalid_sources": "I sensori selezionati non sono validi"
     },
     "abort": {
       "already_configured": "Questa wallbox è già configurata"
@@ -27,12 +40,19 @@
       "init": {
         "title": "Solar Surplus",
         "data": {
-          "config_path": "File YAML di configurazione"
+          "production": "Sensore di produzione solare (W o kW)",
+          "meter": "Sensore del contatore di casa (W o kW, valore assoluto)",
+          "sun": "Entità del sole",
+          "car_battery": "Sensore batteria dell'auto (opzionale, per la ricarica notturna)",
+          "remaining_production": "Produzione residua di oggi (opzionale)",
+          "telework_calendar": "Calendario telelavoro (opzionale)",
+          "config_path": "File YAML avanzato (opzionale, lascia vuoto)"
         }
       }
     },
     "error": {
-      "invalid_config": "Il file YAML di configurazione manca o non è valido (vedi il log)"
+      "invalid_config": "Il file YAML manca o non è valido (vedi il log)",
+      "invalid_sources": "I sensori selezionati non sono validi"
     }
   },
   "selector": {

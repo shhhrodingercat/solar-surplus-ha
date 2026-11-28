@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Il file YAML è facoltativo: le sorgenti si scelgono nel config flow (secondo passo, con selettori
+  di entità) e cambiano dalle opzioni; senza file valgono i valori predefiniti. Se il file esiste,
+  ha la precedenza.
+
 ## 0.2.0 — fase 1
 
 - Integrazione per Home Assistant: config flow (credenziali Tuya e file YAML), driver Tuya cloud

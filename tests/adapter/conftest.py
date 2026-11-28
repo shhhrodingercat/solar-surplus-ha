@@ -23,6 +23,7 @@ from custom_components.solar_surplus.const import (  # noqa: E402
     CONF_API_SECRET,
     CONF_CONFIG_PATH,
     CONF_DEVICE_ID,
+    CONF_SOURCES,
     DOMAIN,
 )
 from custom_components.solar_surplus.drivers import (  # noqa: E402
@@ -108,13 +109,23 @@ def set_sources(hass, *, production="1400", meter="0.9", sun="above_horizon", ba
     hass.states.async_set("sensor.hb176fk_batteria", battery, {"unit_of_measurement": "%"})
 
 
-def entry_data(config_path) -> dict:
+SOURCES = {
+    "production": "sensor.micro_inverter_power",
+    "meter": "sensor.contatore_potenza",
+    "sun": "sun.sun",
+    "car_battery": "sensor.hb176fk_batteria",
+    "telework_calendar": "calendar.telelavoro",
+}
+
+
+def entry_data(config_path="") -> dict:
     return {
         CONF_API_REGION: "eu",
         CONF_API_KEY: "key",
         CONF_API_SECRET: "secret",
         CONF_DEVICE_ID: "dev123",
-        CONF_CONFIG_PATH: str(config_path),
+        CONF_SOURCES: dict(SOURCES),
+        CONF_CONFIG_PATH: str(config_path) if config_path else "",
     }
 
 
@@ -126,9 +137,9 @@ def yaml_path(tmp_path):
 
 
 @pytest.fixture
-async def integration(hass, fake_driver, yaml_path):
+async def integration(hass, fake_driver):
     set_sources(hass)
-    entry = MockConfigEntry(domain=DOMAIN, data=entry_data(yaml_path), unique_id="dev123")
+    entry = MockConfigEntry(domain=DOMAIN, data=entry_data(), unique_id="dev123")
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
