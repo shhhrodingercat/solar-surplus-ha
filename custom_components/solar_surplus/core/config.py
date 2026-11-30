@@ -6,9 +6,20 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, is_dataclass
 from typing import Any
 
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+DEFAULT_WORK_DAYS = ["mon", "tue", "wed", "thu", "fri"]
+
+PROFILES = ("net_abs", "house_signed", "grid_signed", "load_gross", "export_import")
+
 
 @dataclass
 class EstimatorConfig:
+    profile: str = "net_abs"
+    """Schema di misura dell'impianto (vedi estimator.Profile)."""
+    invert_sign: bool = False
+    """Contatori con segno: per default import positivo ed export negativo; True li inverte."""
+    consumption_includes_wallbox: bool = False
+    """Profilo load_gross: il consumo misurato comprende anche la wallbox."""
     min_production_w: float = 30.0
     """Sotto questa produzione il segno del flusso è noto: si sta importando."""
     min_load_w: float = 90.0
@@ -40,6 +51,11 @@ class NightConfig:
     voltage_v: float = 230.0
     phases: int = 1
     ready_time: str = "07:30"
+    """Ora predefinita in cui l'auto deve essere pronta."""
+    days: list[str] = field(default_factory=lambda: list(DEFAULT_WORK_DAYS))
+    """Giorni (mon..sun) in cui serve l'auto pronta: la sera prima si pianifica la notte."""
+    day_ready_time: dict[str, str] = field(default_factory=dict)
+    """Ora diversa da quella predefinita per singoli giorni, es. {'fri': '07:00'}."""
     margin_min: float = 30.0
     telework_check_time: str = "20:00"
     plan_time: str = "21:00"
@@ -80,6 +96,15 @@ def _merge(obj: Any, data: Mapping[str, Any], path: str) -> None:
             setattr(obj, key, value)
 
 
+def _check_hhmm(value: Any, name: str) -> None:
+    try:
+        hours, minutes = str(value).split(":")[:2]
+        if not (0 <= int(hours) <= 23 and 0 <= int(minutes) <= 59):
+            raise ValueError
+    except ValueError as err:
+        raise ValueError(f"{name}: orario non valido {value!r} (usa HH:MM)") from err
+
+
 def validate(cfg: Config) -> None:
     s, w, n = cfg.solar, cfg.wallbox, cfg.night
     if s.stop_import_w <= 0:
@@ -92,6 +117,16 @@ def validate(cfg: Config) -> None:
         raise ValueError("night.current_a fuori dai limiti della wallbox")
     if n.phases not in (1, 3):
         raise ValueError("night.phases deve essere 1 o 3")
+    unknown_days = [d for d in n.days if d not in DAYS]
+    if unknown_days or len(set(n.days)) != len(n.days):
+        raise ValueError(f"night.days: giorni non validi {unknown_days or n.days} (usa {DAYS})")
+    for day, value in n.day_ready_time.items():
+        if day not in DAYS:
+            raise ValueError(f"night.day_ready_time: giorno sconosciuto {day}")
+        _check_hhmm(value, f"night.day_ready_time.{day}")
+    _check_hhmm(n.ready_time, "night.ready_time")
+    if cfg.estimator.profile not in PROFILES:
+        raise ValueError(f"estimator.profile deve essere uno tra {', '.join(PROFILES)}")
     if cfg.estimator.min_load_w < 0 or cfg.estimator.min_production_w < 0:
         raise ValueError("estimator: valori negativi non ammessi")
 

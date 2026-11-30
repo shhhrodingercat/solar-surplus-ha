@@ -8,7 +8,7 @@ def make_inputs(t, **overrides):
     base = dict(
         now=t,
         production_w=1400,
-        net_meter_w=900,  # export stimato 900 W (casa ~500 W)
+        meter_w=900,  # export stimato 900 W (casa ~500 W)
         wallbox_w=0,
         wallbox_connected=True,
         wallbox_charging=False,
@@ -36,7 +36,7 @@ def test_solar_start_when_export_above_threshold(t0):
     [
         dict(wallbox_connected=False),
         dict(sun_up=False),
-        dict(net_meter_w=250),  # export 250 W < 300 W
+        dict(meter_w=250),  # export 250 W < 300 W
         dict(wallbox_charging=True),
     ],
 )
@@ -61,7 +61,7 @@ def test_boost_to_7a_and_back_to_6a(t0):
         make_inputs(
             t0 + timedelta(minutes=5),
             production_w=3000,
-            net_meter_w=2700,
+            meter_w=2700,
             wallbox_w=1200,
             wallbox_charging=True,
             current_setpoint_a=6,
@@ -72,7 +72,7 @@ def test_boost_to_7a_and_back_to_6a(t0):
         make_inputs(
             t0 + timedelta(minutes=10),
             production_w=1500,
-            net_meter_w=1200,
+            meter_w=1200,
             wallbox_w=1400,
             wallbox_charging=True,
             current_setpoint_a=7,
@@ -85,12 +85,12 @@ def test_stop_timer_starts_cancels_and_expires(t0):
     c = Controller(load_config())
     c.evaluate(make_inputs(t0))
     # import 1000 W (> 800): produzione 400, contatore 300 -> export 300; wallbox 1200
-    bad = dict(production_w=400, net_meter_w=300, wallbox_w=1200, wallbox_charging=True)
+    bad = dict(production_w=400, meter_w=300, wallbox_w=1200, wallbox_charging=True)
     d = c.evaluate(make_inputs(t0 + timedelta(minutes=5), **bad))
     assert c.stop_timer_active
     assert [e.code for e in d.logs] == ["stop_timer_started"]
 
-    good = dict(production_w=1500, net_meter_w=1000, wallbox_w=1200, wallbox_charging=True)
+    good = dict(production_w=1500, meter_w=1000, wallbox_w=1200, wallbox_charging=True)
     d = c.evaluate(make_inputs(t0 + timedelta(minutes=10), **good))
     assert not c.stop_timer_active
     assert "stop_timer_cancelled" in [e.code for e in d.logs]
@@ -114,7 +114,7 @@ def test_sunset_stops_solar(t0):
 
 def test_unauthorized_charge_blocked_and_throttled(t0):
     c = Controller(load_config())
-    busy = dict(wallbox_charging=True, net_meter_w=200)
+    busy = dict(wallbox_charging=True, meter_w=200)
     d = c.evaluate(make_inputs(t0, **busy))
     assert kinds(d) == [CommandKind.STOP]
     assert d.logs[0].code == "unauthorized_charge"
@@ -179,7 +179,7 @@ def test_idle_pause_after_stop(t0):
 
 def test_shadow_mode_does_not_block_charging_started_elsewhere(t0):
     c = Controller(load_config())
-    d = c.evaluate(make_inputs(t0, wallbox_charging=True, net_meter_w=200, shadow=True))
+    d = c.evaluate(make_inputs(t0, wallbox_charging=True, meter_w=200, shadow=True))
     assert not d.commands and not d.logs
 
 
@@ -194,6 +194,6 @@ def test_reset_returns_to_idle_without_commands(t0):
 def test_restore_keeps_the_session_alive_after_a_restart(t0):
     c = Controller(load_config())
     c.restore(Mode.SOLAR, t0 + timedelta(minutes=30), None)
-    d = c.evaluate(make_inputs(t0, wallbox_charging=True, production_w=1500, net_meter_w=1000,
+    d = c.evaluate(make_inputs(t0, wallbox_charging=True, production_w=1500, meter_w=1000,
                                wallbox_w=1200))  # fmt: skip
     assert d.mode is Mode.SOLAR and not any(k.kind is CommandKind.STOP for k in d.commands)

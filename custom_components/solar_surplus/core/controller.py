@@ -97,7 +97,14 @@ class Controller:
 
     def evaluate(self, inp: Inputs) -> Decision:
         d = Decision(mode=self.mode)
-        est = estimate(inp.production_w, inp.net_meter_w, inp.wallbox_w, self.cfg.estimator)
+        est = estimate(
+            inp.production_w,
+            inp.meter_w,
+            inp.wallbox_w,
+            self.cfg.estimator,
+            export_w=inp.grid_export_w,
+            import_w=inp.grid_import_w,
+        )
         d.estimate = est
         self._run(inp, est, d)
         d.mode = self.mode

@@ -29,8 +29,13 @@ class PowerSource:
 
 @dataclass(frozen=True)
 class Sources:
-    production: PowerSource
-    meter: PowerSource
+    profile: str = "net_abs"
+    production: PowerSource | None = None
+    meter: PowerSource | None = None
+    grid_export: PowerSource | None = None
+    grid_import: PowerSource | None = None
+    invert_sign: bool = False
+    consumption_includes_wallbox: bool = False
     sun: str = "sun.sun"
     car_battery: str | None = None
     remaining_production: str | None = None
@@ -80,13 +85,33 @@ def _optional_entity(raw: dict[str, Any], key: str) -> str | None:
 
 
 SOURCE_KEYS = (
+    "profile",
     "production",
     "meter",
+    "export",
+    "import",
+    "invert_sign",
+    "consumption_includes_wallbox",
     "sun",
     "car_battery",
     "remaining_production",
     "telework_calendar",
 )
+
+REQUIRED_SOURCES: dict[str, tuple[str, ...]] = {
+    "net_abs": ("production", "meter"),
+    "house_signed": ("meter",),
+    "grid_signed": ("meter",),
+    "load_gross": ("production", "meter"),
+    "export_import": ("export", "import"),
+}
+
+
+def _flag(raw: dict[str, Any], key: str) -> bool:
+    value = raw.get(key, False)
+    if not isinstance(value, bool):
+        raise ConfigError(f"sources.{key} deve essere vero o falso")
+    return value
 
 
 def build_sources(raw_sources: Any) -> Sources:
@@ -96,12 +121,24 @@ def build_sources(raw_sources: Any) -> Sources:
     extra = set(raw_sources) - set(SOURCE_KEYS)
     if extra:
         raise ConfigError(f"sources: chiavi sconosciute {sorted(extra)}")
-    for required in ("production", "meter"):
-        if required not in raw_sources:
-            raise ConfigError(f"sources.{required} è obbligatorio")
+    profile = raw_sources.get("profile", "net_abs")
+    if profile not in REQUIRED_SOURCES:
+        raise ConfigError(f"sources.profile deve essere uno tra {', '.join(REQUIRED_SOURCES)}")
+    for required in REQUIRED_SOURCES[profile]:
+        if not raw_sources.get(required):
+            raise ConfigError(f"sources.{required} è obbligatorio per il profilo {profile}")
+
+    def power(key: str) -> PowerSource | None:
+        return _power_source(raw_sources[key], key) if raw_sources.get(key) else None
+
     return Sources(
-        production=_power_source(raw_sources["production"], "production"),
-        meter=_power_source(raw_sources["meter"], "meter"),
+        profile=profile,
+        production=power("production"),
+        meter=power("meter"),
+        grid_export=power("export"),
+        grid_import=power("import"),
+        invert_sign=_flag(raw_sources, "invert_sign"),
+        consumption_includes_wallbox=_flag(raw_sources, "consumption_includes_wallbox"),
         sun=raw_sources.get("sun") or "sun.sun",
         car_battery=_optional_entity(raw_sources, "car_battery"),
         remaining_production=_optional_entity(raw_sources, "remaining_production"),
@@ -141,6 +178,14 @@ def parse_config(data: Any, fallback_sources: Sources | None = None) -> LoadedCo
         raise ConfigError("driver: gli intervalli devono essere di almeno 10 secondi")
 
     core_raw = {key: data[key] for key in CORE_SECTIONS if key in data}
+    estimator_raw = dict(core_raw.get("estimator") or {})
+    for key, value in (
+        ("profile", sources.profile),
+        ("invert_sign", sources.invert_sign),
+        ("consumption_includes_wallbox", sources.consumption_includes_wallbox),
+    ):
+        estimator_raw.setdefault(key, value)
+    core_raw["estimator"] = estimator_raw
     try:
         core = load_config(core_raw)
     except ValueError as err:

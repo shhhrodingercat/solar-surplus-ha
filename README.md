@@ -1,48 +1,413 @@
 # Solar Surplus
 
-**Ricarica dell'auto col surplus solare, per Home Assistant.**
+**Ricarica la tua auto con l'energia solare che avanza, senza mai andare alla cieca: Home Assistant, wallbox Tuya, dry-run e soglie che regoli tu.**
 
-## Stato
+## Indice
 
-Sviluppo iniziale — fase 1 (0.2.0): integrazione per una wallbox Tuya (cloud) con dry-run,
-entità, soglie modificabili e dashboard. Gli elettrodomestici arrivano nella fase 2.
+1. [Cos'è e come funziona](#cosè-e-come-funziona)
+2. [Cosa serve](#cosa-serve)
+3. [Installazione](#installazione)
+4. [Configurazione guidata](#configurazione-guidata)
+5. [Schemi di misura](#schemi-di-misura)
+6. [Come decide](#come-decide)
+7. [Le soglie spiegate](#le-soglie-spiegate)
+   - [Programmazione settimanale](#programmazione-settimanale)
+8. [Dry-run: provare senza rischi](#dry-run-provare-senza-rischi)
+9. [Entità](#entità)
+10. [Dashboard](#dashboard)
+11. [Eventi e notifiche](#eventi-e-notifiche)
+12. [File YAML facoltativo](#file-yaml-facoltativo)
+13. [Replay: tarare le soglie sui dati storici](#replay-tarare-le-soglie-sui-dati-storici)
+14. [Risoluzione dei problemi](#risoluzione-dei-problemi)
+15. [Limiti noti e prossimi passi](#limiti-noti-e-prossimi-passi)
+16. [Sviluppo](#sviluppo)
+17. [Licenza](#licenza)
 
-## Funzioni
+## Cos'è e come funziona
 
-- **Ricarica solare** con timer di isteresi: avvio, salita di corrente, stop (anche al tramonto).
-- **Ricarica notturna** pianificata sul fabbisogno e sull'ora in cui l'auto deve essere pronta,
-  saltata nei giorni di telelavoro e nel weekend.
-- **Modo manuale**, gestione abilitata o disabilitata, blocco della ricarica non autorizzata.
-- **Dry-run**: legge tutto, decide e scrive nel log cosa farebbe, senza inviare comandi.
-  Dopo l'installazione parte sempre così.
-- **Stima del flusso** con un contatore non direzionale (valore assoluto) più la produzione.
-- Entità vere, soglie modificabili dall'interfaccia, log nel logbook, eventi per le notifiche.
-- **Core puro** senza dipendenze da Home Assistant e **replay** sui dati storici per tarare le soglie.
+Con un impianto fotovoltaico, a volte produci più di quanto consumi: quella differenza è il **surplus**.
+Se la usi per caricare l'auto, la paghi zero; se l'auto carica quando il sole non basta, prendi
+energia dalla rete.
+
+Solar Surplus guarda ogni minuto quanta energia avanza e comanda la wallbox di conseguenza:
+
+- **parte** quando il surplus è sufficiente;
+- **alza o abbassa la corrente** (da 6 a 7 A, per default) in base a quanto avanza;
+- **si ferma** quando per troppo tempo prende dalla rete più di quanto vuoi, o al tramonto;
+- di notte può fare una **ricarica pianificata**, calcolata su quanto manca alla batteria e su quando
+  ti serve l'auto. La programmazione è **settimanale**: scegli in quali giorni serve l'auto pronta e a
+  che ora, giorno per giorno; la notte si salta nei giorni che non sono in programma e in quelli di
+  telelavoro segnati sul calendario.
+
+Il punto è che il surplus non si misura direttamente: si ricava da sensori diversi a seconda di come
+è fatto il tuo impianto. Per questo l'integrazione ti chiede **che tipo di sensori hai**
+([schemi di misura](#schemi-di-misura)) e funziona con contatori con o senza segno, con un solo
+sensore di consumo, o con due sensori separati per export e import.
+
+Tutto parte in **dry-run**: l'integrazione legge, decide e scrive nel registro cosa *farebbe*, senza
+toccare la wallbox. Quando le decisioni ti convincono, lo spegni.
+
+## Cosa serve
+
+- **Home Assistant 2025.1.0** o successivo, e **HACS** per l'installazione.
+- Una **wallbox Tuya** controllabile dal cloud, che espone queste proprietà: `x_work_state`,
+  `x_work_st_debug`, `x_charge_current`, `x_do_charge`, `x_metrics` (e `x_do_reboot` per il riavvio).
+  Il driver è stato scritto su una wallbox con queste proprietà; altri modelli non sono supportati.
+  Aggiungerne uno significa scrivere un nuovo driver (`custom_components/solar_surplus/drivers`).
+- Un **progetto cloud sulla piattaforma Tuya IoT** (iot.tuya.com) con la wallbox collegata: ti servono
+  *Access ID*, *Access Secret* e l'*ID del dispositivo*.
+- Almeno **due sensori di potenza** in Home Assistant, secondo lo [schema di misura](#schemi-di-misura)
+  che scegli (di solito produzione fotovoltaica e contatore).
+- Facoltativi: la batteria dell'auto (per la ricarica notturna), un calendario per il telelavoro,
+  la produzione residua prevista di oggi.
 
 ## Installazione
 
-1. HACS → menu → *Repository personalizzati* → URL di questo repository, categoria
-   *Integrazione* → scarica → riavvia Home Assistant.
-2. *Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Solar Surplus*. Primo passo:
-   regione Tuya, Access ID, Access Secret e ID del dispositivo. Secondo passo: i sensori di
-   produzione e del contatore (più, se vuoi, sole, batteria dell'auto, calendario telelavoro).
-   Non serve nessun file.
-3. Importa la dashboard da `examples/dashboard.yaml` (vedi il file per i passi).
-4. Lascia l'integrazione in **dry-run** per qualche giorno e confronta con il sistema attuale
-   (`docs/CUTOVER.md`).
+1. In Home Assistant: **HACS → menu (tre puntini) → Repository personalizzati**. Incolla l'URL di
+   questo repository e scegli la categoria **Integrazione**, poi *Aggiungi*.
+2. Cerca *Solar Surplus* in HACS, **scarica** e **riavvia Home Assistant**.
+3. **Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Solar Surplus** e segui la
+   [configurazione guidata](#configurazione-guidata). Non serve creare nessun file.
 
-## Configurazione
+Gli aggiornamenti arrivano da HACS. Dopo averli scaricati, riavvia Home Assistant.
 
-Tutto ha valori predefiniti. Le sorgenti si cambiano dalle opzioni dell'integrazione e le soglie
-principali sono entità `number`, modificabili dalla dashboard. Un file YAML **facoltativo**
-(`examples/solar_surplus.yaml`) serve solo per cambiare i valori predefiniti, gli intervalli o le
-sorgenti in blocco: si indica nel config flow o nelle opzioni, e il pulsante *Ripristina
-impostazioni da YAML* riporta tutto ai valori del file (o a quelli predefiniti).
+L'integrazione compare in *Dispositivi e servizi* (non tra i componenti aggiuntivi) e crea **un
+dispositivo**, *Solar Surplus*, con tutte le entità.
 
-## Replay
+## Configurazione guidata
 
-Esporta dalla cronologia di Home Assistant i sensori di produzione, contatore e, per il confronto,
-la potenza della wallbox (CSV con colonne `entity_id`, `state`, `last_changed`) e mettili in `data/`.
+La procedura ha qualche passo breve; ogni campo ha sotto una descrizione che spiega cosa chiede.
+
+### 1. Collega la wallbox
+
+| Campo | Cosa inserire |
+|---|---|
+| Regione del progetto Tuya | Il data center scelto alla creazione del progetto. Per l'Italia di solito *Europa*. |
+| Access ID | Nella pagina *Overview* del progetto Tuya si chiama *Access ID* o *Client ID*. |
+| Access Secret | Nella stessa pagina: *Access Secret* o *Client Secret*. Non viene scritto nei log. |
+| ID del dispositivo | L'identificativo della wallbox nell'elenco dei dispositivi collegati al progetto. |
+
+Premendo Invia, l'integrazione prova a leggere la wallbox: se qualcosa non va, il messaggio d'errore
+dice se sono le credenziali o la raggiungibilità. Se già controlli la wallbox con un altro sistema,
+usa lo stesso progetto Tuya.
+
+### 2. Come misura la tua energia l'impianto?
+
+Scegli lo schema più simile al tuo (i disegni sono in [Schemi di misura](#schemi-di-misura)):
+
+| Schema | Quando sceglierlo |
+|---|---|
+| **Contatore non direzionale + produzione** | Hai un sensore di produzione e un contatore che segna solo *quanta* potenza passa, senza segno (valore assoluto). |
+| **Contatore bidirezionale sulla linea di casa** | Un contatore con segno sulla linea della casa; la wallbox è su un'altra linea. |
+| **Contatore bidirezionale al punto di consegna** | Un contatore con segno all'allaccio alla rete: misura anche la wallbox. |
+| **Produzione + consumo lordo** | Un sensore con la produzione e uno con il consumo totale della casa. |
+| **Due sensori: export e import** | Un sensore con la potenza immessa in rete e uno con quella prelevata. |
+
+### 3. I sensori dello schema
+
+Il passo successivo chiede solo i sensori dello schema scelto, con la spiegazione di ciascuno. Le unità
+(W o kW) si riconoscono dal sensore. Per i contatori con segno c'è la casella *Il contatore segna
+positivo quando immetto*: spuntala se vedi valori positivi mentre stai esportando.
+
+### 4. Altre informazioni (facoltative)
+
+| Campo | A cosa serve |
+|---|---|
+| Entità del sole | Ferma la ricarica solare al tramonto. Quasi sempre è `sun.sun`. |
+| Batteria dell'auto (%) | Serve per la ricarica notturna: calcola quanta energia manca e quando partire. Senza, la ricarica notturna non viene pianificata. |
+| Produzione residua di oggi (kWh) | Se indicata, la ricarica solare non parte quando oggi resta poca produzione. |
+| Calendario del telelavoro | Se il giorno dopo ci sono eventi, non si pianifica la ricarica notturna. |
+| File YAML avanzato | **Lascia vuoto.** Vedi [File YAML facoltativo](#file-yaml-facoltativo). |
+
+### 5. Programmazione settimanale
+
+Compare solo se hai indicato la batteria dell'auto (senza, la ricarica notturna non c'è). Scegli i
+**giorni in cui ti serve l'auto pronta al mattino**: di default da lunedì a venerdì. La sera prima
+viene pianificata la ricarica notturna solo per questi giorni; negli altri (ad esempio il weekend)
+conti sul solare. L'ora in cui l'auto deve essere pronta, e un'ora diversa per ogni giorno, si
+impostano dalle entità: vedi [Programmazione settimanale](#programmazione-settimanale).
+
+### 6. Soglie
+
+L'ultimo passo chiede se vuoi **impostare subito le soglie**. Se rispondi di no, valgono i valori
+predefiniti (presi da un impianto reale) e li regoli dopo, con calma, dalle entità. Se rispondi di
+sì, trovi i campi con la spiegazione di ognuno; i significati sono in [Le soglie spiegate](#le-soglie-spiegate).
+
+Dopo il salvataggio, l'integrazione parte in **dry-run**. Per cambiare schema o sensori più avanti:
+*Dispositivi e servizi → Solar Surplus → Configura*.
+
+## Schemi di misura
+
+In tutti gli schemi l'integrazione calcola due valori che ritrovi tra i sensori:
+
+- **Surplus lordo**: energia che avanza alla casa *prima* di dare qualcosa all'auto.
+- **Export/Import al punto di consegna**: quanto stai immettendo o prelevando *con* l'auto.
+
+Il confronto con le soglie avviene su questi valori. Ecco come si arriva in ogni schema.
+
+### Contatore non direzionale + produzione
+
+```
+Rete ──┬── Linea A ──┬── Casa
+       │             └── Fotovoltaico   (sensore di produzione)
+       │      contatore non direzionale su A: misura |consumo − produzione|
+       └── Linea B ─── Wallbox
+```
+
+Il contatore dà solo un valore assoluto *r*, senza dire se stai esportando o importando. Con la
+produzione *P* ci sono due consumi possibili: *P − r* (esporti) e *P + r* (importi). L'integrazione
+sceglie così:
+
+1. produzione quasi nulla (sotto 30 W) → stai importando;
+2. se *P − r* è almeno il **consumo minimo della casa** (90 W per default) → stai esportando;
+3. altrimenti → stai importando.
+
+**Limite noto:** un carico acceso che porta il consumo sopra la produzione, ma sotto il doppio,
+viene letto come export. Dura quanto il carico (di solito minuti) e il timer di stop lo assorbe.
+Il *consumo minimo* è una soglia regolabile.
+
+### Contatore bidirezionale sulla linea di casa
+
+```
+Rete ──┬── Linea A ──┬── Casa
+       │             └── Fotovoltaico
+       │      contatore CON SEGNO su A
+       └── Linea B ─── Wallbox
+```
+
+Il segno è noto: per default **positivo = prelievo**, **negativo = immissione**. Se il tuo contatore ha
+la convenzione opposta, spunta *Il contatore segna positivo quando immetto*. La produzione è facoltativa
+(serve solo per mostrare il consumo stimato).
+
+### Contatore bidirezionale al punto di consegna
+
+```
+Rete ── [contatore CON SEGNO] ──┬── Casa + fotovoltaico
+                                └── Wallbox
+```
+
+Il contatore misura anche la wallbox: l'integrazione la sottrae per ricavare il surplus lordo. Stessa
+regola del segno dello schema precedente.
+
+### Produzione + consumo lordo
+
+Due sensori: produzione e consumo totale. Il surplus è la differenza. Se il consumo comprende anche la
+wallbox (stesso quadro), spunta *Il consumo comprende la wallbox*, altrimenti la si considera esclusa.
+
+### Due sensori: export e import
+
+Due sensori separati misurati all'allaccio: potenza immessa e potenza prelevata (valori positivi).
+Comprendono la wallbox, che viene compensata.
+
+## Come decide
+
+Il controllore valuta ogni minuto (e dopo ogni lettura della wallbox) nell'ordine seguente.
+
+1. **Gestione disabilitata** (interruttore *Gestione abilitata* spento): ferma la sessione e basta.
+   Il modo manuale non viene toccato.
+2. **Modo manuale**: nessun automatismo. Parte a corrente fissa e si ferma solo quando esci.
+3. **Auto scollegata**: ferma la sessione.
+4. **A riposo (idle)**:
+   - se l'auto è collegata, non sta caricando, il sole è sopra l'orizzonte e l'**export supera la
+     soglia di avvio** → parte la ricarica solare alla corrente base;
+   - se la wallbox sta caricando ma il sistema è a riposo (ad esempio l'auto parte da sola) → la
+     ricarica viene fermata (non in dry-run).
+5. **Ricarica solare**:
+   - export oltre la **soglia di salita** → corrente alta (7 A);
+   - altrimenti, se il prelievo dalla rete è sotto la **soglia di stop** → corrente base (6 A) e
+     timer di stop annullato;
+   - altrimenti parte il **timer di stop** (60 minuti per default); se alla scadenza il prelievo è
+     ancora sopra la soglia, la sessione si ferma. Il timer evita gli attacca-stacca con le nuvole;
+   - al tramonto la sessione si ferma comunque.
+6. **Ricarica notturna**: si ferma quando la batteria raggiunge il livello minimo.
+
+**Ricarica notturna.** Alle 20:00 si legge il calendario del telelavoro. Alle 21:00 si guarda la
+[programmazione settimanale](#programmazione-settimanale): la notte si pianifica solo se la
+prossima mattina utile (oggi, se l'ora è ancora davanti, altrimenti domani) è un giorno in programma e
+non è di telelavoro. Poi, se la batteria è sotto il livello minimo, si calcola quando partire:
+
+```
+energia da caricare = capacità batteria × (livello minimo − livello attuale)
+durata              = energia / (corrente × tensione × fasi)
+avvio               = ora in cui l'auto deve essere pronta − durata − margine
+```
+
+Un avvio già passato diventa «adesso». L'interruttore *Salta la notte di stasera* la annulla (si
+riazzera da solo dopo la pianificazione). Il motivo di una notte non pianificata (giorno non in
+programma, telelavoro, batteria sufficiente) compare nel registro con il codice `night_not_needed`.
+
+**Robustezza.** Se una sorgente non è disponibile o il cloud Tuya non risponde, l'integrazione non
+decide alla cieca: segnala il problema (*Problema* acceso) e aspetta. Un avvio non riuscito viene
+rilevato e il controllore torna a riposo. Se Home Assistant si riavvia durante una sessione, lo stato
+viene ripreso.
+
+## Le soglie spiegate
+
+| Entità | Default | Cosa fa | Come regolarla |
+|---|---|---|---|
+| Avvio solare (export) | 300 W | Surplus che deve avanzare prima di avviare la ricarica solare. | Più alta: aspetta il sole pieno e prende meno dalla rete. Più bassa: parte prima ma può prendere dalla rete finché non sale la produzione. |
+| Stop solare (import) | 800 W | Prelievo dalla rete oltre il quale parte il timer di stop. | Più bassa: tollera meno energia di rete. Più alta: continua a caricare anche con poco sole. |
+| Salita di corrente (export) | 1200 W | Surplus oltre il quale la corrente passa al valore alto. | Abbassala per usare più sole disponibile. |
+| Ritardo timer di stop | 60 min | Quanto deve durare il prelievo oltre la soglia prima di fermarsi. | Più lungo: più tollerante con le nuvole. Più corto: reagisce prima. |
+| Pausa dopo uno stop | 0 min | Attesa minima prima di un nuovo avvio. | Usala se vedi troppi avvii e stop ravvicinati. |
+| Corrente solare base / alta | 6 A / 7 A | Corrente di partenza e corrente con molto surplus. | 6 A è il minimo di quasi tutte le wallbox. |
+| Batteria minima notte | 45 % | Sotto questo livello si pianifica la notte; a questo livello si ferma. | |
+| Corrente notte | 10 A | Corrente della ricarica notturna. | |
+| Margine notte | 30 min | Margine di sicurezza sull'ora di fine. | |
+| Capacità batteria auto | 40 kWh | Capacità utile, per calcolare la durata. | |
+| Ora predefinita auto pronta | 07:30 | Ora entro cui l'auto deve essere pronta, se il giorno non ha un'ora sua. | Vedi la programmazione settimanale. |
+| Consumo minimo casa | 90 W | Solo per lo schema non direzionale: consumo base sotto il quale non si ritiene possibile l'export. | Mettici il consumo di casa a luci spente. |
+| Corrente manuale | 10 A | Corrente del modo manuale. | |
+
+### Programmazione settimanale
+
+La ricarica notturna segue una programmazione per giorno della settimana, tutta nella sezione
+*Configurazione* del dispositivo:
+
+| Entità | Cosa fa |
+|---|---|
+| *Auto pronta il lunedì* … *Auto pronta la domenica* (7 interruttori) | Il giorno è in programma: la sera prima si pianifica la ricarica notturna. Di default acceso da lunedì a venerdì. |
+| *Ora auto pronta il lunedì* … *Ora auto pronta la domenica* (7 orari) | A che ora l'auto deve essere pronta quel giorno. Mostra l'ora predefinita finché non ne scegli una tua. |
+| *Ora predefinita auto pronta* | L'ora per tutti i giorni senza un'ora propria (07:30). |
+| *Prossima auto pronta* | Il prossimo istante in cui l'auto deve essere pronta, secondo la programmazione. |
+
+Esempio: ufficio da lunedì a venerdì, ma il venerdì esci prima. Lascia i cinque giorni accesi, imposta
+l'ora predefinita alle 07:30 e *Ora auto pronta il venerdì* alle 07:00. Se ti serve anche il sabato
+mattina, accendi *Auto pronta il sabato*.
+
+Il **calendario del telelavoro** è un'esclusione in più: se domani ha un evento, la notte non si
+pianifica anche se il giorno è in programma. Si guarda al massimo il giorno dopo, perché la
+pianificazione si rifà ogni sera con la batteria aggiornata. Per riportare la programmazione ai valori
+del YAML (o a quelli predefiniti) usa *Ripristina impostazioni da YAML*.
+
+Una regola pratica: **non cambiare più di una soglia alla volta** e osserva qualche giorno in dry-run.
+Il pulsante *Ripristina impostazioni da YAML* riporta tutto ai valori di partenza.
+
+## Dry-run: provare senza rischi
+
+L'interruttore **Dry-run** è acceso all'installazione. In dry-run l'integrazione:
+
+- legge sensori e wallbox;
+- decide come farebbe sempre;
+- scrive nel registro ogni decisione con la dicitura `[DRY-RUN]`;
+- **non invia nessun comando alla wallbox**.
+
+Come valutarla:
+
+- guarda il **registro** nella dashboard: quando avrebbe avviato, alzato la corrente, fermato, e confrontalo
+  con quello che è successo davvero;
+- *Decisione allineata alla wallbox* è acceso quando il controllore e la ricarica reale concordano
+  (differenze brevi dopo un comando sono normali);
+- *Problema* segnala sorgenti mancanti o cloud irraggiungibile.
+
+**Passaggio ad Attivo.** Se un altro sistema controlla già la wallbox, spegnilo prima: due controllori
+attivi insieme si ostacolano. Poi spegni *Dry-run*. Se la wallbox sta già caricando, la sessione viene
+adottata come solare. I comandi sono sempre registrati come `[ESEGUITO]`. Per tornare indietro,
+riaccendi il dry-run. La guida di passaggio da un sistema precedente è in
+[docs/CUTOVER.md](docs/CUTOVER.md).
+
+Il **primo test dei comandi** fallo guardando l'auto: usa il *Modo di controllo → Manuale* con la
+corrente manuale e verifica che parta e si fermi.
+
+## Entità
+
+Tutte appartengono al dispositivo *Solar Surplus*.
+
+**Sensori**
+
+| Entità | Cosa mostra |
+|---|---|
+| Stato wallbox | Stato di debug riportato dalla wallbox. |
+| Potenza wallbox, Tensione wallbox, Corrente reale, Corrente impostata | Misure e impostazione della wallbox. |
+| Modalità attiva | `idle`, `solar`, `night` o `manual`. |
+| Ultima decisione | Ultimo evento; l'attributo `log` contiene le ultime 20 decisioni. |
+| Consumo casa stimato, Surplus lordo | Stime dello schema di misura. |
+| Export al punto di consegna, Import al punto di consegna | Quanto immetti o prelevi con l'auto. |
+| Scadenza timer di stop, Prossimo avvio notte, Prossima auto pronta | Istanti pianificati. |
+| Energia sessione da solare / da rete | Energia della sessione in corso, divisa per provenienza. |
+
+**Sensori binari:** Auto collegata, In carica, Timer di stop attivo, Domani telelavoro,
+Decisione allineata alla wallbox, Problema (con il dettaglio negli attributi).
+
+**Controlli:** Dry-run, Gestione abilitata, Salta la notte di stasera, Modo di controllo
+(Automatico/Manuale), Riavvio prima dell'avvio, i pulsanti *Riavvia wallbox* e *Ripristina
+impostazioni da YAML*, gli interruttori e gli orari della [programmazione
+settimanale](#programmazione-settimanale) e tutte le soglie della tabella.
+
+Le soglie, l'orario e gli interruttori di configurazione sono nella sezione *Configurazione* della
+pagina del dispositivo e sono **persistenti**.
+
+## Dashboard
+
+`examples/dashboard.yaml` è una dashboard pronta con soli elementi standard di Home Assistant:
+
+1. *Impostazioni → Dashboard → Aggiungi dashboard*, con **Mostra nella barra laterale** attivo.
+2. Apri la dashboard, menu in alto a destra → **Modifica** → menu → **Editor di configurazione grezzo**.
+3. Incolla il contenuto del file e salva.
+
+Le schede sono *Stato* (controlli, valori in tempo reale, grafico, ultime decisioni, registro),
+*Soglie*, *Settimana* (giorni e orari della ricarica notturna) e *Diagnostica*.
+
+## Eventi e notifiche
+
+Ogni decisione genera l'evento `solar_surplus_event` con `code`, `message`, `level`, `dry_run` e
+`mode`, e una riga nel logbook sull'entità *Modalità attiva*. Così puoi costruire le notifiche con
+le tue automazioni, ad esempio:
+
+```yaml
+automation:
+  - alias: Avviso ricarica solare
+    triggers:
+      - trigger: event
+        event_type: solar_surplus_event
+        event_data:
+          code: solar_started
+    conditions:
+      - condition: template
+        value_template: "{{ not trigger.event.data.dry_run }}"
+    actions:
+      - action: notify.mobile_app_telefono
+        data:
+          title: Ricarica solare
+          message: "{{ trigger.event.data.message }}"
+```
+
+Codici principali: `night_not_needed`, `solar_started`, `current_changed`, `stop_timer_started`, `stop_timer_cancelled`,
+`stop_timer`, `sunset`, `night_planned`, `night_started`, `night_done`, `night_skipped`,
+`unauthorized_charge`, `disconnected`, `disabled`, `start_failed`, `command_failed`,
+`cloud_unreachable`, `cloud_restored`, `source_unavailable`, `source_restored`.
+
+## File YAML facoltativo
+
+L'integrazione funziona **senza** nessun file. Un file YAML serve solo se vuoi cambiare in blocco i
+valori predefiniti (le soglie, gli intervalli di lettura, il consumo minimo, la tensione...) o definire
+le sorgenti a mano. Parti da `examples/solar_surplus.yaml`, copialo nella cartella di configurazione di
+Home Assistant e indica il nome del file nel passo *Altre informazioni* (o in *Configura*). Se esiste,
+ha la precedenza su quanto scelto nel config flow. Dopo ogni modifica, ricarica l'integrazione.
+
+Sezioni: `sources` (sorgenti, con `scale` per forzare l'unità), `driver` (intervalli di lettura:
+`poll_idle_s` 300, `poll_active_s` 60, `evaluate_s` 60), `estimator`, `solar`, `night`, `wallbox`.
+Nella sezione `night` la programmazione si scrive così:
+
+```yaml
+night:
+  ready_time: "07:30"             # ora predefinita
+  days: [mon, tue, wed, thu, fri] # giorni in cui serve l'auto pronta (mon..sun)
+  day_ready_time:                 # ore diverse per singoli giorni
+    fri: "07:00"
+```
+Il pulsante *Ripristina impostazioni da YAML* riporta le entità ai valori del file.
+
+**Quote Tuya.** Il cloud Tuya limita il numero di chiamate: i valori predefiniti leggono la wallbox
+ogni 5 minuti a riposo e ogni minuto durante una sessione. Se la quota è stretta, alza gli intervalli.
+
+## Replay: tarare le soglie sui dati storici
+
+La logica di decisione sta in un **core puro**, senza dipendenze da Home Assistant: si può rieseguire
+sulla cronologia esportata e provare soglie diverse in pochi secondi, senza aspettare il sole.
+
+Esporta dalla cronologia i sensori necessari (colonne `entity_id`, `state`, `last_changed`), mettili
+in `data/` e, per il confronto, aggiungi la potenza reale della wallbox.
 
 ```bash
 python tools/replay.py data/*.csv --config examples/config.replay.yaml
@@ -51,8 +416,55 @@ python tools/replay.py data/*.csv --sweep solar.start_export_w=200,300,500,800
 python tools/replay.py data/giorno.csv --timeline out/giorno.csv
 ```
 
-Ogni CSV è simulato come una giornata a sé. Alba, tramonto e finestre di collegamento
-dell'auto si indicano nel file di configurazione del replay.
+Il rapporto mostra gli eventi simulati e indicatori (energia dell'auto, quota solare stimata,
+minuti con prelievo oltre soglia, avvii e stop). Il file di configurazione contiene lo schema di
+misura, le entità del CSV, alba, tramonto e le finestre in cui l'auto è collegata. Ogni CSV è simulato
+come una giornata a sé.
+
+## Risoluzione dei problemi
+
+**Il form dice «impossibile raggiungere la wallbox».** Controlla regione e ID del dispositivo, e che
+il progetto Tuya abbia i servizi API abilitati (di solito *IoT Core* e *Authorization Token
+Management*; se la wallbox è già collegata a un altro sistema li hai). Il log (*Impostazioni → Sistema
+→ Log*, cerca `solar_surplus`) riporta la risposta di Tuya.
+
+**«Credenziali Tuya rifiutate».** Access ID o Access Secret errati, o secret rigenerato. Attenzione agli
+spazi copiati insieme al testo.
+
+**La ricarica notturna non viene pianificata.** Guarda il registro alle 21:00: `night_not_needed` dice
+perché. Le cause più comuni: manca il sensore della batteria dell'auto, domani non è un giorno in
+programma (controlla gli interruttori *Auto pronta il…*), c'è un evento nel calendario del telelavoro,
+la batteria è già sopra il livello minimo, o *Salta la notte di stasera* è acceso.
+
+**Il sensore *Problema* è acceso.** L'attributo *dettaglio* dice quali sorgenti mancano (produzione,
+contatore, sole, wallbox). Controlla che i sensori scelti esistano e non siano `unavailable`.
+
+**La ricarica non parte.** Guarda l'ultima decisione e, in ordine: dry-run acceso? Gestione abilitata? Auto
+collegata e non già in carica? Sole sopra l'orizzonte? Surplus lordo e export sopra la soglia di
+avvio (*Avvio solare*)? Per un avvio mancato vedi anche `start_failed` nel registro.
+
+**Parte e si ferma di continuo.** Aumenta *Ritardo timer di stop* o *Pausa dopo uno stop*, o alza *Avvio
+solare*. Prova le modifiche con il [replay](#replay-tarare-le-soglie-sui-dati-storici).
+
+**I valori sono strani con il contatore non direzionale.** È il limite descritto negli schemi di
+misura. Controlla il *Consumo minimo casa* e confronta il *Consumo casa stimato* con la realtà.
+
+**Più log.** In `configuration.yaml`:
+
+```yaml
+logger:
+  logs:
+    custom_components.solar_surplus: debug
+```
+
+## Limiti noti e prossimi passi
+
+- Un solo modello di wallbox (Tuya cloud) e una wallbox per installazione.
+- Gli **elettrodomestici** (avvio automatico con il surplus, code e priorità) sono previsti per la
+  prossima fase.
+- Non testata con altri impianti e altre versioni di wallbox: gli schemi di misura diversi da quello
+  non direzionale sono coperti da test su dati sintetici.
+- Il comando della wallbox passa dal cloud Tuya e ha un ritardo: l'avvio può richiedere un paio di minuti.
 
 ## Sviluppo
 
@@ -63,14 +475,11 @@ pytest
 ruff check .
 ```
 
-I workflow GitHub (Hassfest e validazione HACS) sono in `.github/workflows`, una cartella nascosta
-che alcuni caricamenti dall'interfaccia web saltano: usa `git`. Partono solo a mano.
-
-## Requisiti
-
-- Home Assistant 2025.1.0 o successivo
-- Una wallbox Tuya con proprietà `x_*` e credenziali del cloud Tuya (progetto sulla piattaforma IoT)
-- Python 3.12 per gli strumenti da riga di comando
+Struttura: `custom_components/solar_surplus/core` (logica pura), `drivers` (un modulo per modello di
+wallbox), `manager.py` (collega il core a Home Assistant), le piattaforme delle entità, `tools/replay.py`.
+Il documento di design è in [docs/DESIGN.md](docs/DESIGN.md). I workflow GitHub (Hassfest e validazione
+HACS) sono in `.github/workflows`, una cartella nascosta che alcuni caricamenti dall'interfaccia web
+saltano: usa `git`. Partono solo a mano.
 
 ## Licenza
 

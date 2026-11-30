@@ -42,6 +42,9 @@ NUMBER_SPECS: tuple[NumberSpec, ...] = (
     NumberSpec(
         "night.min_battery_pct", "Batteria minima notte", 0, 100, 1, "%", "mdi:battery-charging-50"
     ),
+    NumberSpec(
+        "night.battery_capacity_kwh", "Capacità batteria auto", 10, 150, 1, "kWh", "mdi:car-battery"
+    ),
     NumberSpec("night.current_a", "Corrente notte", 6, 16, 1, "A", "mdi:current-ac"),
     NumberSpec("night.margin_min", "Margine notte", 0, 180, 5, "min", "mdi:clock-alert-outline"),
     NumberSpec(
@@ -62,3 +65,18 @@ INT_KEYS = {
 DEFAULT_MANUAL_CURRENT_A = 10
 
 CONTROL_MODES = ("Automatico", "Manuale")
+
+DAY_NAMES_IT = {
+    "mon": "lunedì",
+    "tue": "martedì",
+    "wed": "mercoledì",
+    "thu": "giovedì",
+    "fri": "venerdì",
+    "sat": "sabato",
+    "sun": "domenica",
+}
+
+# nome con l'articolo, per i testi delle entità: «Auto pronta il lunedì», «Auto pronta la domenica»
+DAY_LABELS_IT = {
+    day: (f"la {name}" if day == "sun" else f"il {name}") for day, name in DAY_NAMES_IT.items()
+}

@@ -8,7 +8,7 @@ import yaml
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from custom_components.solar_surplus.core import Mode
+from custom_components.solar_surplus.core import DAYS, Mode
 
 from .conftest import EXAMPLES, FakeDriver, make_state, set_sources
 
@@ -136,6 +136,8 @@ async def test_session_survives_a_reload(hass, integration):
 
 async def test_night_plan_and_start(hass, integration):
     mgr = manager_of(integration)
+    for day in DAYS:  # il test non deve dipendere dal giorno della settimana in cui gira
+        await mgr.async_set_day_enabled(day, True)
     await call(hass, "switch", "turn_off", "switch.solar_surplus_dry_run")
     # arriva sera: si ferma la sessione solare e si pianifica la notte
     set_sources(hass, production="0", meter="0.1", sun="below_horizon", battery="30")
@@ -159,7 +161,7 @@ async def test_telework_flag_from_calendar(hass, integration):
         "calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY
     )
     await manager_of(integration)._telework_check(dt_util.utcnow())
-    assert hass.states.get("binary_sensor.solar_surplus_domani_telelavoro_o_weekend").state == "on"
+    assert hass.states.get("binary_sensor.solar_surplus_domani_telelavoro").state == "on"
     assert manager_of(integration).telework_tomorrow
 
 
@@ -189,3 +191,116 @@ async def test_optional_yaml_overrides_the_defaults(hass, fake_driver, tmp_path)
     assert float(hass.states.get("number.solar_surplus_avvio_solare_export").state) == 1234
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
+
+
+async def _setup_with_sources(hass, sources):
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.solar_surplus.const import DOMAIN
+
+    from .conftest import entry_data
+
+    data = entry_data()
+    data["sources"] = sources
+    entry = MockConfigEntry(domain=DOMAIN, data=data, unique_id="dev123")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_signed_grid_meter_profile(hass, fake_driver):
+    set_sources(hass)
+    hass.states.async_set("sensor.rete", "-1.0", {"unit_of_measurement": "kW"})  # esporta 1 kW
+    entry = await _setup_with_sources(hass, {"profile": "grid_signed", "meter": "sensor.rete"})
+    assert hass.states.get("sensor.solar_surplus_modalita_attiva").state == "solar"
+    assert float(hass.states.get("sensor.solar_surplus_export_al_punto_di_consegna").state) == 1000
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_export_import_pair_profile(hass, fake_driver):
+    set_sources(hass)
+    hass.states.async_set("sensor.exp", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.imp", "800", {"unit_of_measurement": "W"})
+    sources = {"profile": "export_import", "export": "sensor.exp", "import": "sensor.imp"}
+    entry = await _setup_with_sources(hass, sources)
+    assert hass.states.get("sensor.solar_surplus_modalita_attiva").state == "idle"
+    assert float(hass.states.get("sensor.solar_surplus_import_al_punto_di_consegna").state) == 800
+    hass.states.async_set("sensor.exp", "900", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.imp", "0", {"unit_of_measurement": "W"})
+    await entry.runtime_data.async_evaluate()
+    assert hass.states.get("sensor.solar_surplus_modalita_attiva").state == "solar"
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_missing_sensor_of_the_chosen_profile_is_reported(hass, fake_driver):
+    set_sources(hass)
+    sources = {"profile": "export_import", "export": "sensor.manca1", "import": "sensor.manca2"}
+    entry = await _setup_with_sources(hass, sources)
+    problem = hass.states.get("binary_sensor.solar_surplus_problema")
+    assert problem.state == "on" and "export" in problem.attributes["dettaglio"]
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_default_weekly_schedule_is_monday_to_friday(hass, integration):
+    expected = {
+        "il_lunedi": "on", "il_martedi": "on", "il_mercoledi": "on", "il_giovedi": "on",
+        "il_venerdi": "on", "il_sabato": "off", "la_domenica": "off",
+    }  # fmt: skip
+    for day, state in expected.items():
+        assert hass.states.get(f"switch.solar_surplus_auto_pronta_{day}").state == state
+    assert hass.states.get("time.solar_surplus_ora_auto_pronta_il_lunedi").state == "07:30:00"
+
+
+async def test_schedule_edits_are_applied_and_survive_a_reload(hass, integration):
+    mgr = manager_of(integration)
+    await call(hass, "switch", "turn_on", "switch.solar_surplus_auto_pronta_il_sabato")
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_auto_pronta_il_lunedi")
+    await call(
+        hass, "time", "set_value", "time.solar_surplus_ora_auto_pronta_il_martedi", time="06:15:00"
+    )
+    assert mgr.cfg.night.days == ["tue", "wed", "thu", "fri", "sat"]
+    assert mgr.cfg.night.day_ready_time == {"tue": "06:15"}
+    await hass.config_entries.async_reload(integration.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.solar_surplus_auto_pronta_il_sabato").state == "on"
+    assert hass.states.get("switch.solar_surplus_auto_pronta_il_lunedi").state == "off"
+    assert hass.states.get("time.solar_surplus_ora_auto_pronta_il_martedi").state == "06:15:00"
+
+
+async def test_default_time_applies_to_days_without_their_own(hass, integration):
+    await call(
+        hass, "time", "set_value", "time.solar_surplus_ora_predefinita_auto_pronta", time="08:00:00"
+    )
+    assert hass.states.get("time.solar_surplus_ora_auto_pronta_il_giovedi").state == "08:00:00"
+
+
+async def test_reset_restores_the_schedule(hass, integration):
+    await call(
+        hass, "switch", "turn_on", "switch.solar_surplus_auto_pronta_la_domenica"
+    ) if False else None
+    await call(hass, "switch", "turn_on", "switch.solar_surplus_auto_pronta_la_domenica")
+    await call(hass, "button", "press", "button.solar_surplus_ripristina_impostazioni_da_yaml")
+    assert hass.states.get("switch.solar_surplus_auto_pronta_la_domenica").state == "off"
+
+
+async def test_unscheduled_tomorrow_means_no_night_charging(hass, integration):
+    mgr = manager_of(integration)
+    for day in DAYS:
+        await mgr.async_set_day_enabled(day, False)
+    await mgr._night_plan(dt_util.now())
+    assert mgr.night_plan_start is None
+    assert "non è un giorno in programma" in mgr.log[0]["message"]
+    assert hass.states.get("sensor.solar_surplus_prossima_auto_pronta").state == "unknown"
+
+
+async def test_next_ready_sensor_follows_the_schedule(hass, integration):
+    mgr = manager_of(integration)
+    for day in DAYS:
+        await mgr.async_set_day_enabled(day, True)
+        await mgr.async_set_day_time(day, "06:00")
+    assert mgr.next_ready_time is not None and mgr.next_ready_time.strftime("%H:%M") == "06:00"
+    assert hass.states.get("sensor.solar_surplus_prossima_auto_pronta").state != "unknown"

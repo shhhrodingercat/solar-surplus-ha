@@ -40,6 +40,13 @@ I vecchi template `export_rete` e `prelievo_rete` trattavano il contatore come c
 di giorno `export_rete` rifletteva il consumo di casa e non l'export. Le soglie attuali
 (300 W e 800 W) sono state tarate sul segnale sbagliato e vanno ritarate in dry-run.
 
+### Schemi di misura
+
+Il profilo (`estimator.profile`) decide come si ricava il surplus: `net_abs` (contatore non
+direzionale + produzione, stima del segno), `house_signed`, `grid_signed`, `load_gross`,
+`export_import`. Tutti producono lo stesso risultato: surplus lordo, export e import al punto di
+consegna. Si sceglie nel config flow e si può cambiare dalle opzioni.
+
 ## 3. Logica solare
 
 - **Avvio** (da idle): auto collegata e ferma, sole sopra l'orizzonte, export sopra 300 W,
@@ -52,8 +59,10 @@ di giorno `export_rete` rifletteva il consumo di casa e non l'export. Le soglie 
 
 ## 4. Ricarica notturna
 
-Alle 20:00 si controlla il calendario telelavoro e il weekend. Alle 21:00, se serve, si calcola
-la durata dal fabbisogno (capacità, tensione, fasi e corrente sono parametri) e si sottrae
+La ricarica segue una **programmazione settimanale**: i giorni in cui serve l'auto pronta (default
+lunedì–venerdì) e un'ora per ciascuno (default 07:30). Alle 20:00 si legge il calendario del
+telelavoro; alle 21:00, se la prossima mattina utile è in programma e non è di telelavoro e la batteria è
+sotto il minimo, si calcola la durata dal fabbisogno (capacità, tensione, fasi e corrente sono parametri) e si sottrae
 all'ora in cui l'auto deve essere pronta, con un margine. Un avvio già passato viene portato a
 «adesso». La ricarica si ferma quando la batteria raggiunge il minimo.
 

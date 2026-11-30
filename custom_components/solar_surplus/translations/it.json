@@ -2,34 +2,166 @@
   "config": {
     "step": {
       "user": {
-        "title": "Solar Surplus",
-        "description": "Credenziali del cloud Tuya della wallbox.",
+        "title": "Solar Surplus: collega la wallbox",
+        "description": "Questo passo collega l'integrazione alla tua wallbox tramite il cloud Tuya. I dati si trovano nel progetto cloud sulla piattaforma Tuya IoT (iot.tuya.com): la pagina *Overview* mostra Access ID e Access Secret, l'elenco dei dispositivi mostra l'ID della wallbox. Se la controlli già con un altro sistema, usa lo stesso progetto. Dopo Invia verifico che la wallbox risponda.",
         "data": {
-          "api_region": "Regione Tuya",
-          "api_key": "API key (Access ID)",
-          "api_secret": "API secret (Access Secret)",
-          "device_id": "ID del dispositivo"
+          "api_region": "Regione del progetto Tuya",
+          "api_key": "Access ID (Client ID)",
+          "api_secret": "Access Secret (Client Secret)",
+          "device_id": "ID del dispositivo (wallbox)"
+        },
+        "data_description": {
+          "api_region": "Il data center scelto quando hai creato il progetto Tuya. Per l'Italia di solito Europa.",
+          "api_key": "Nella pagina Overview del progetto si chiama Access ID o Client ID.",
+          "api_secret": "Si chiama Access Secret o Client Secret. Non viene scritto nel log.",
+          "device_id": "L'identificativo della wallbox nell'elenco dei dispositivi collegati al progetto."
         }
       },
-      "sources": {
-        "title": "Misure",
-        "description": "Scegli i sensori da leggere. Non serve altro: le soglie si cambiano poi dalle entità dell'integrazione.",
+      "measure": {
+        "title": "Come misura la tua energia l'impianto?",
+        "description": "Per sapere quanta energia solare avanza serve capire cosa misurano i tuoi sensori. Scegli lo schema più simile al tuo; nel README ci sono i disegni e degli esempi.\n\n- **Contatore non direzionale + produzione**: un sensore con la produzione e un contatore che segna solo *quanta* potenza passa, senza dire se la prendi o la immetti (valore assoluto).\n- **Contatore bidirezionale sulla linea di casa**: un contatore con segno sulla linea della casa; la wallbox è su un'altra linea.\n- **Contatore bidirezionale al punto di consegna**: un contatore con segno all'allaccio alla rete; comprende anche la wallbox.\n- **Produzione + consumo lordo**: un sensore con la produzione e uno con il consumo totale della casa.\n- **Due sensori: export e import**: un sensore con la potenza immessa in rete e uno con quella prelevata.",
         "data": {
-          "production": "Sensore di produzione solare (W o kW)",
-          "meter": "Sensore del contatore di casa (W o kW, valore assoluto)",
+          "profile": "Schema di misura"
+        }
+      },
+      "sources_net_abs": {
+        "title": "Contatore non direzionale + produzione",
+        "description": "Indica il sensore della produzione e quello del contatore. Il segno (stai prelevando o immettendo) viene stimato: funziona bene, con un limite descritto nel README. Le unità (W o kW) si riconoscono da sole. La wallbox deve essere su una linea che questo contatore non misura.",
+        "data": {
+          "production": "Sensore della produzione solare",
+          "meter": "Sensore del contatore (valore assoluto)"
+        },
+        "data_description": {
+          "production": "Potenza prodotta dal fotovoltaico, in W o kW.",
+          "meter": "Potenza che passa sulla linea di casa. Non serve che abbia il segno."
+        }
+      },
+      "sources_house_signed": {
+        "title": "Contatore bidirezionale sulla linea di casa",
+        "description": "Un contatore con segno sulla linea di casa. La wallbox è su un'altra linea e la sua potenza non è inclusa in questa misura.",
+        "data": {
+          "meter": "Sensore del contatore (con segno)",
+          "invert_sign": "Il contatore segna positivo quando immetto",
+          "production": "Sensore della produzione (facoltativo)"
+        },
+        "data_description": {
+          "meter": "Per default positivo = prelievo dalla rete, negativo = immissione, in W o kW.",
+          "invert_sign": "Attivalo se il tuo contatore ha la convenzione opposta (positivo quando immetti in rete).",
+          "production": "Serve solo per mostrare il consumo stimato della casa."
+        }
+      },
+      "sources_grid_signed": {
+        "title": "Contatore bidirezionale al punto di consegna",
+        "description": "Un contatore con segno all'allaccio alla rete: la sua misura comprende anche la wallbox, che l'integrazione compensa.",
+        "data": {
+          "meter": "Sensore del contatore (con segno)",
+          "invert_sign": "Il contatore segna positivo quando immetto",
+          "production": "Sensore della produzione (facoltativo)"
+        },
+        "data_description": {
+          "meter": "Per default positivo = prelievo dalla rete, negativo = immissione, in W o kW.",
+          "invert_sign": "Attivalo se il tuo contatore ha la convenzione opposta (positivo quando immetti in rete).",
+          "production": "Serve solo per mostrare il consumo stimato della casa."
+        }
+      },
+      "sources_load_gross": {
+        "title": "Produzione + consumo lordo della casa",
+        "description": "Un sensore con la produzione e uno con il consumo totale della casa. Se il consumo comprende anche la wallbox, spunta la casella.",
+        "data": {
+          "production": "Sensore della produzione solare",
+          "meter": "Sensore del consumo della casa",
+          "consumption_includes_wallbox": "Il consumo comprende la wallbox"
+        },
+        "data_description": {
+          "production": "Potenza prodotta dal fotovoltaico, in W o kW.",
+          "meter": "Consumo totale istantaneo, in W o kW.",
+          "consumption_includes_wallbox": "Spunta se la wallbox è sullo stesso quadro e il suo consumo è già dentro questo sensore."
+        }
+      },
+      "sources_export_import": {
+        "title": "Due sensori: export e import",
+        "description": "Due sensori separati, misurati all'allaccio alla rete: la potenza immessa e quella prelevata. Comprendono anche la wallbox, che l'integrazione compensa.",
+        "data": {
+          "export": "Sensore della potenza immessa (export)",
+          "import": "Sensore della potenza prelevata (import)",
+          "production": "Sensore della produzione (facoltativo)"
+        },
+        "data_description": {
+          "export": "Potenza immessa in rete, in W o kW (valori positivi).",
+          "import": "Potenza prelevata dalla rete, in W o kW (valori positivi).",
+          "production": "Serve solo per mostrare il consumo stimato della casa."
+        }
+      },
+      "extras": {
+        "title": "Altre informazioni (facoltative)",
+        "description": "Nessuno di questi campi è obbligatorio: più ne compili, più funzioni hai.",
+        "data": {
           "sun": "Entità del sole",
-          "car_battery": "Sensore batteria dell'auto (opzionale, per la ricarica notturna)",
-          "remaining_production": "Produzione residua di oggi (opzionale)",
-          "telework_calendar": "Calendario telelavoro (opzionale)",
-          "config_path": "File YAML avanzato (opzionale, lascia vuoto)"
+          "car_battery": "Sensore della batteria dell'auto (%)",
+          "remaining_production": "Produzione residua prevista oggi (kWh)",
+          "telework_calendar": "Calendario del telelavoro",
+          "config_path": "File YAML avanzato"
+        },
+        "data_description": {
+          "sun": "Serve a fermare la ricarica solare al tramonto. Quasi sempre è sun.sun.",
+          "car_battery": "Serve per la ricarica notturna: calcola quanta energia manca e quando partire. Senza, la ricarica notturna non viene pianificata.",
+          "remaining_production": "Se indicato, la ricarica solare non parte quando oggi resta poca produzione.",
+          "telework_calendar": "Se il giorno dopo ci sono eventi in questo calendario non si pianifica la ricarica notturna (si conta sul solare). I giorni della settimana si scelgono nella programmazione settimanale.",
+          "config_path": "Lascia vuoto: l'integrazione funziona con i valori predefiniti. Un file YAML serve solo per cambiare i valori predefiniti in blocco (vedi README)."
+        }
+      },
+      "ask_thresholds": {
+        "title": "Soglie di funzionamento",
+        "description": "Le soglie decidono quando parte e quando si ferma la ricarica solare. I valori predefiniti vengono da un impianto reale e vanno bene per cominciare: puoi lasciarli così e tararli dopo, con il dry-run attivo, dalle entità dell'integrazione.\n\nVuoi impostarli già adesso?",
+        "data": {
+          "set_thresholds": "Imposta le soglie adesso"
+        }
+      },
+      "thresholds": {
+        "title": "Imposta le soglie",
+        "description": "Potrai cambiare tutto in seguito dalle entità dell'integrazione.",
+        "data": {
+          "start_export_w": "Avvio solare: export minimo",
+          "stop_import_w": "Stop solare: prelievo massimo",
+          "boost_export_w": "Salita di corrente: export",
+          "stop_delay_min": "Ritardo del timer di stop",
+          "base_current_a": "Corrente solare base",
+          "boost_current_a": "Corrente solare alta",
+          "night_min_battery_pct": "Batteria minima notturna",
+          "night_current_a": "Corrente della ricarica notturna",
+          "battery_capacity_kwh": "Capacità della batteria dell'auto",
+          "ready_time": "Ora predefinita auto pronta"
+        },
+        "data_description": {
+          "start_export_w": "Potenza (W) che deve avanzare prima di avviare la ricarica solare. Più è alta, più aspetta il sole pieno.",
+          "stop_import_w": "Prelievo dalla rete (W) oltre il quale parte il timer di stop. Più è bassa, meno energia di rete tollera.",
+          "boost_export_w": "Potenza avanzata (W) oltre la quale la corrente passa al valore alto.",
+          "stop_delay_min": "Minuti in cui il prelievo deve restare oltre la soglia prima di fermarsi: evita gli attacca-stacca con le nuvole.",
+          "base_current_a": "Corrente (A) di partenza e minima. 6 A è il minimo della maggior parte delle wallbox.",
+          "boost_current_a": "Corrente (A) quando c'è molta energia avanzata.",
+          "night_min_battery_pct": "Sotto questo livello (%) si pianifica la ricarica notturna; a questo livello si ferma.",
+          "night_current_a": "Corrente (A) della ricarica notturna.",
+          "battery_capacity_kwh": "Capacità utile della batteria dell'auto: serve a calcolare la durata della ricarica notturna.",
+          "ready_time": "Ora entro cui l'auto deve essere pronta al mattino. Si può cambiare per ogni giorno della settimana dalle entità."
+        }
+      },
+      "schedule": {
+        "title": "Programmazione settimanale",
+        "description": "Indica in quali giorni della settimana ti serve l'auto pronta al mattino. La sera prima viene pianificata la ricarica notturna solo per questi giorni, e non se il calendario del telelavoro segna un evento. Potrai cambiare i giorni e scegliere un'ora diversa per ogni giorno dalle entità dell'integrazione.",
+        "data": {
+          "days": "Giorni in cui serve l'auto pronta"
+        },
+        "data_description": {
+          "days": "Di solito i giorni in cui vai al lavoro. Nei giorni non selezionati (ad esempio il weekend) non c'è ricarica notturna: conta sul solare."
         }
       }
     },
     "error": {
-      "cannot_connect": "Impossibile raggiungere la wallbox tramite il cloud Tuya",
-      "invalid_auth": "Credenziali Tuya rifiutate",
-      "invalid_config": "Il file YAML manca o non è valido (vedi il log)",
-      "invalid_sources": "I sensori selezionati non sono validi"
+      "cannot_connect": "Impossibile raggiungere la wallbox tramite il cloud Tuya. Controlla regione e ID del dispositivo e che il progetto abbia i servizi API abilitati (vedi README).",
+      "invalid_auth": "Credenziali Tuya rifiutate: controlla Access ID e Access Secret.",
+      "invalid_config": "Il file YAML manca o non è valido (vedi il log).",
+      "missing_sensor": "Manca un sensore obbligatorio per questo schema.",
+      "invalid_thresholds": "Le soglie non sono coerenti (per esempio la corrente base supera quella alta): vedi il log."
     },
     "abort": {
       "already_configured": "Questa wallbox è già configurata"
@@ -37,31 +169,132 @@
   },
   "options": {
     "step": {
-      "init": {
-        "title": "Solar Surplus",
+      "measure": {
+        "title": "Come misura la tua energia l'impianto?",
+        "description": "Per sapere quanta energia solare avanza serve capire cosa misurano i tuoi sensori. Scegli lo schema più simile al tuo; nel README ci sono i disegni e degli esempi.\n\n- **Contatore non direzionale + produzione**: un sensore con la produzione e un contatore che segna solo *quanta* potenza passa, senza dire se la prendi o la immetti (valore assoluto).\n- **Contatore bidirezionale sulla linea di casa**: un contatore con segno sulla linea della casa; la wallbox è su un'altra linea.\n- **Contatore bidirezionale al punto di consegna**: un contatore con segno all'allaccio alla rete; comprende anche la wallbox.\n- **Produzione + consumo lordo**: un sensore con la produzione e uno con il consumo totale della casa.\n- **Due sensori: export e import**: un sensore con la potenza immessa in rete e uno con quella prelevata.",
         "data": {
-          "production": "Sensore di produzione solare (W o kW)",
-          "meter": "Sensore del contatore di casa (W o kW, valore assoluto)",
+          "profile": "Schema di misura"
+        }
+      },
+      "sources_net_abs": {
+        "title": "Contatore non direzionale + produzione",
+        "description": "Indica il sensore della produzione e quello del contatore. Il segno (stai prelevando o immettendo) viene stimato: funziona bene, con un limite descritto nel README. Le unità (W o kW) si riconoscono da sole. La wallbox deve essere su una linea che questo contatore non misura.",
+        "data": {
+          "production": "Sensore della produzione solare",
+          "meter": "Sensore del contatore (valore assoluto)"
+        },
+        "data_description": {
+          "production": "Potenza prodotta dal fotovoltaico, in W o kW.",
+          "meter": "Potenza che passa sulla linea di casa. Non serve che abbia il segno."
+        }
+      },
+      "sources_house_signed": {
+        "title": "Contatore bidirezionale sulla linea di casa",
+        "description": "Un contatore con segno sulla linea di casa. La wallbox è su un'altra linea e la sua potenza non è inclusa in questa misura.",
+        "data": {
+          "meter": "Sensore del contatore (con segno)",
+          "invert_sign": "Il contatore segna positivo quando immetto",
+          "production": "Sensore della produzione (facoltativo)"
+        },
+        "data_description": {
+          "meter": "Per default positivo = prelievo dalla rete, negativo = immissione, in W o kW.",
+          "invert_sign": "Attivalo se il tuo contatore ha la convenzione opposta (positivo quando immetti in rete).",
+          "production": "Serve solo per mostrare il consumo stimato della casa."
+        }
+      },
+      "sources_grid_signed": {
+        "title": "Contatore bidirezionale al punto di consegna",
+        "description": "Un contatore con segno all'allaccio alla rete: la sua misura comprende anche la wallbox, che l'integrazione compensa.",
+        "data": {
+          "meter": "Sensore del contatore (con segno)",
+          "invert_sign": "Il contatore segna positivo quando immetto",
+          "production": "Sensore della produzione (facoltativo)"
+        },
+        "data_description": {
+          "meter": "Per default positivo = prelievo dalla rete, negativo = immissione, in W o kW.",
+          "invert_sign": "Attivalo se il tuo contatore ha la convenzione opposta (positivo quando immetti in rete).",
+          "production": "Serve solo per mostrare il consumo stimato della casa."
+        }
+      },
+      "sources_load_gross": {
+        "title": "Produzione + consumo lordo della casa",
+        "description": "Un sensore con la produzione e uno con il consumo totale della casa. Se il consumo comprende anche la wallbox, spunta la casella.",
+        "data": {
+          "production": "Sensore della produzione solare",
+          "meter": "Sensore del consumo della casa",
+          "consumption_includes_wallbox": "Il consumo comprende la wallbox"
+        },
+        "data_description": {
+          "production": "Potenza prodotta dal fotovoltaico, in W o kW.",
+          "meter": "Consumo totale istantaneo, in W o kW.",
+          "consumption_includes_wallbox": "Spunta se la wallbox è sullo stesso quadro e il suo consumo è già dentro questo sensore."
+        }
+      },
+      "sources_export_import": {
+        "title": "Due sensori: export e import",
+        "description": "Due sensori separati, misurati all'allaccio alla rete: la potenza immessa e quella prelevata. Comprendono anche la wallbox, che l'integrazione compensa.",
+        "data": {
+          "export": "Sensore della potenza immessa (export)",
+          "import": "Sensore della potenza prelevata (import)",
+          "production": "Sensore della produzione (facoltativo)"
+        },
+        "data_description": {
+          "export": "Potenza immessa in rete, in W o kW (valori positivi).",
+          "import": "Potenza prelevata dalla rete, in W o kW (valori positivi).",
+          "production": "Serve solo per mostrare il consumo stimato della casa."
+        }
+      },
+      "extras": {
+        "title": "Altre informazioni (facoltative)",
+        "description": "Nessuno di questi campi è obbligatorio: più ne compili, più funzioni hai.",
+        "data": {
           "sun": "Entità del sole",
-          "car_battery": "Sensore batteria dell'auto (opzionale, per la ricarica notturna)",
-          "remaining_production": "Produzione residua di oggi (opzionale)",
-          "telework_calendar": "Calendario telelavoro (opzionale)",
-          "config_path": "File YAML avanzato (opzionale, lascia vuoto)"
+          "car_battery": "Sensore della batteria dell'auto (%)",
+          "remaining_production": "Produzione residua prevista oggi (kWh)",
+          "telework_calendar": "Calendario del telelavoro",
+          "config_path": "File YAML avanzato"
+        },
+        "data_description": {
+          "sun": "Serve a fermare la ricarica solare al tramonto. Quasi sempre è sun.sun.",
+          "car_battery": "Serve per la ricarica notturna: calcola quanta energia manca e quando partire. Senza, la ricarica notturna non viene pianificata.",
+          "remaining_production": "Se indicato, la ricarica solare non parte quando oggi resta poca produzione.",
+          "telework_calendar": "Se il giorno dopo ci sono eventi in questo calendario non si pianifica la ricarica notturna (si conta sul solare). I giorni della settimana si scelgono nella programmazione settimanale.",
+          "config_path": "Lascia vuoto: l'integrazione funziona con i valori predefiniti. Un file YAML serve solo per cambiare i valori predefiniti in blocco (vedi README)."
         }
       }
     },
     "error": {
-      "invalid_config": "Il file YAML manca o non è valido (vedi il log)",
-      "invalid_sources": "I sensori selezionati non sono validi"
+      "invalid_config": "Il file YAML manca o non è valido (vedi il log).",
+      "missing_sensor": "Manca un sensore obbligatorio per questo schema."
     }
   },
   "selector": {
+    "weekday": {
+      "options": {
+        "mon": "Lunedì",
+        "tue": "Martedì",
+        "wed": "Mercoledì",
+        "thu": "Giovedì",
+        "fri": "Venerdì",
+        "sat": "Sabato",
+        "sun": "Domenica"
+      }
+    },
     "region": {
       "options": {
         "eu": "Europa",
         "us": "Americhe",
         "cn": "Cina",
         "in": "India"
+      }
+    },
+    "profile": {
+      "options": {
+        "net_abs": "Contatore non direzionale (valore assoluto) + produzione",
+        "house_signed": "Contatore bidirezionale sulla linea di casa",
+        "grid_signed": "Contatore bidirezionale al punto di consegna",
+        "load_gross": "Produzione + consumo lordo della casa",
+        "export_import": "Due sensori separati: export e import"
       }
     }
   }

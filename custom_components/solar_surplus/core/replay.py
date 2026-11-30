@@ -28,10 +28,14 @@ Series = dict[str, list[tuple[datetime, float]]]
 
 @dataclass
 class ReplayConfig:
-    production_entity: str = "sensor.micro_inverter_power"
-    meter_entity: str = "sensor.contatore_potenza"
+    production_entity: str | None = "sensor.micro_inverter_power"
+    meter_entity: str | None = "sensor.contatore_potenza"
     meter_scale: float = 1000.0
     """Fattore per portare il contatore in W (il sensore reale è in kW)."""
+    export_entity: str | None = None
+    import_entity: str | None = None
+    power_scale: float = 1.0
+    """Fattore per produzione, export e import (W = 1, kW = 1000)."""
     wallbox_entity: str | None = "sensor.wallbox_potenza"
     """Potenza reale della wallbox, se presente nei dati: serve per il confronto."""
     timezone: str = "Europe/Rome"
@@ -83,6 +87,15 @@ class _Lookup:
         return self.values[idx] if idx >= 0 else None
 
 
+REQUIRED = {
+    "net_abs": ("production_entity", "meter_entity"),
+    "house_signed": ("meter_entity",),
+    "grid_signed": ("meter_entity",),
+    "load_gross": ("production_entity", "meter_entity"),
+    "export_import": ("export_entity", "import_entity"),
+}
+
+
 def _parse_hhmm(value: str) -> time:
     hours, minutes = value.split(":")[:2]
     return time(int(hours), int(minutes))
@@ -111,20 +124,24 @@ class _Wallbox:
 
 def run_replay(series: Series, cfg: Config, rcfg: ReplayConfig | None = None) -> ReplayResult:
     rcfg = rcfg or ReplayConfig()
-    for name in (rcfg.production_entity, rcfg.meter_entity):
-        if name not in series:
-            raise ValueError(f"Nei dati manca l'entità {name}")
+    profile = cfg.estimator.profile
+    for attr in REQUIRED[profile]:
+        name = getattr(rcfg, attr)
+        if not name or name not in series:
+            raise ValueError(f"Nei dati manca l'entità {name or attr} (profilo {profile})")
 
-    production = _Lookup(series[rcfg.production_entity])
-    meter = _Lookup(series[rcfg.meter_entity])
-    actual_w = (
-        _Lookup(series[rcfg.wallbox_entity])
-        if rcfg.wallbox_entity and rcfg.wallbox_entity in series
-        else None
-    )
+    def lookup(name: str | None) -> _Lookup | None:
+        return _Lookup(series[name]) if name and name in series else None
 
-    start = max(production.times[0], meter.times[0])
-    end = max(production.times[-1], meter.times[-1])
+    production = lookup(rcfg.production_entity)
+    meter = lookup(rcfg.meter_entity)
+    exp = lookup(rcfg.export_entity)
+    imp = lookup(rcfg.import_entity)
+    actual_w = lookup(rcfg.wallbox_entity)
+    used = [x for x in (production, meter, exp, imp) if x is not None]
+
+    start = max(x.times[0] for x in used)
+    end = max(x.times[-1] for x in used)
     tz = ZoneInfo(rcfg.timezone)
     sunrise, sunset = _parse_hhmm(rcfg.sunrise), _parse_hhmm(rcfg.sunset)
     tick = timedelta(seconds=rcfg.tick_s)
@@ -144,8 +161,10 @@ def run_replay(series: Series, cfg: Config, rcfg: ReplayConfig | None = None) ->
     t = start
     while t <= end:
         local = t.astimezone(tz)
-        p = production.at(t) or 0.0
-        r = (meter.at(t) or 0.0) * rcfg.meter_scale
+        p = (production.at(t) or 0.0) * rcfg.power_scale if production else 0.0
+        r = (meter.at(t) or 0.0) * rcfg.meter_scale if meter else 0.0
+        ge = (exp.at(t) or 0.0) * rcfg.power_scale if exp else 0.0
+        gi = (imp.at(t) or 0.0) * rcfg.power_scale if imp else 0.0
 
         if wb.on_at is not None and t >= wb.on_at:
             wb.charging, wb.on_at = True, None
@@ -156,7 +175,9 @@ def run_replay(series: Series, cfg: Config, rcfg: ReplayConfig | None = None) ->
         inp = Inputs(
             now=t,
             production_w=p,
-            net_meter_w=r,
+            meter_w=r,
+            grid_export_w=ge,
+            grid_import_w=gi,
             wallbox_w=w,
             wallbox_connected=_in_windows(local.time(), rcfg.connected),
             wallbox_charging=wb.charging,
@@ -183,6 +204,8 @@ def run_replay(series: Series, cfg: Config, rcfg: ReplayConfig | None = None) ->
                 "time": local,
                 "production_w": p,
                 "meter_w": r,
+                "grid_export_w": ge,
+                "grid_import_w": gi,
                 "house_load_w": est.house_load_w,
                 "gross_surplus_w": est.gross_surplus_w,
                 "sign": est.sign,
@@ -197,7 +220,7 @@ def run_replay(series: Series, cfg: Config, rcfg: ReplayConfig | None = None) ->
 
         if actual_w is not None:
             aw = actual_w.at(t) or 0.0
-            a_est = estimate(p, r, aw, cfg.estimator)
+            a_est = estimate(p, r, aw, cfg.estimator, export_w=ge, import_w=gi)
             l_exp, l_imp = legacy_estimate(p, r, aw)
             actual_rows.append(
                 {

@@ -244,6 +244,13 @@ async def async_setup_entry(
         ),
         TimestampSensor(
             manager,
+            "next_ready",
+            "Prossima auto pronta",
+            lambda m: m.next_ready_time,
+            "mdi:car-clock",
+        ),
+        TimestampSensor(
+            manager,
             "night_start",
             "Prossimo avvio notte",
             lambda m: m.night_plan_start,

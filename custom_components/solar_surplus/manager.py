@@ -28,8 +28,16 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, EVENT_DECISION, LOG_SIZE, SAVE_DELAY_S, STORAGE_VERSION
+from .const import (
+    CONF_INITIAL_SETTINGS,
+    DOMAIN,
+    EVENT_DECISION,
+    LOG_SIZE,
+    SAVE_DELAY_S,
+    STORAGE_VERSION,
+)
 from .core import (
+    DAYS,
     Command,
     CommandKind,
     Config,
@@ -39,14 +47,17 @@ from .core import (
     Inputs,
     LogEntry,
     Mode,
+    NightConfig,
     NightPlan,
     estimate,
     load_config,
-    plan_night_start,
+    next_ready,
+    plan_night,
+    ready_time_for,
 )
 from .drivers import CannotConnect, WallboxDriver, WallboxState
 from .settings import DEFAULT_MANUAL_CURRENT_A, INT_KEYS, NUMBER_BY_KEY
-from .yaml_config import LoadedConfig, PowerSource
+from .yaml_config import REQUIRED_SOURCES, LoadedConfig, PowerSource
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -212,8 +223,14 @@ class SolarSurplusManager:
 
     async def _load_store(self) -> None:
         data = await self._store.async_load() or {}
+        if not data:  # primo avvio: soglie scelte nel config flow
+            data = {"overrides": dict(self.entry.data.get(CONF_INITIAL_SETTINGS) or {})}
         for key, value in (data.get("overrides") or {}).items():
-            if key in NUMBER_BY_KEY or key in {"night.ready_time", "wallbox.reboot_before_start"}:
+            if (
+                key in NUMBER_BY_KEY
+                or key in {"night.ready_time", "wallbox.reboot_before_start"}
+                or self._is_day_key(key)
+            ):
                 self.overrides[key] = value
         try:
             self._rebuild_cfg()
@@ -244,12 +261,42 @@ class SolarSurplusManager:
     def _rebuild_cfg(self) -> None:
         raw = copy.deepcopy(self.loaded.core_raw)
         for key, value in self.overrides.items():
-            if key == "manual_current_a":
+            if key == "manual_current_a" or self._is_day_key(key):
                 continue
             _set_path(raw, key, int(value) if key in INT_KEYS else value)
+        self._apply_schedule_overrides(raw)
         cfg = load_config(raw)
         self.cfg = cfg
         self.controller.cfg = cfg
+
+    @staticmethod
+    def _is_day_key(key: str) -> bool:
+        parts = key.split(".")
+        return (
+            len(parts) == 4
+            and parts[:2] == ["night", "day"]
+            and parts[2] in DAYS
+            and parts[3] in {"enabled", "ready_time"}
+        )
+
+    def _apply_schedule_overrides(self, raw: dict[str, Any]) -> None:
+        """Applica le scelte per singolo giorno sopra giorni e ore del YAML (o predefiniti)."""
+        night = raw.setdefault("night", {})
+        days = list(night.get("days", NightConfig().days))
+        times = dict(night.get("day_ready_time", {}))
+        for key, value in self.overrides.items():
+            if not self._is_day_key(key):
+                continue
+            _, _, day, field = key.split(".")
+            if field == "enabled":
+                if value and day not in days:
+                    days.append(day)
+                elif not value and day in days:
+                    days.remove(day)
+            else:
+                times[day] = value
+        night["days"] = [day for day in DAYS if day in days]
+        night["day_ready_time"] = times
 
     def get_number(self, key: str) -> float:
         if key == "manual_current_a":
@@ -281,6 +328,28 @@ class SolarSurplusManager:
 
     async def async_set_ready_time(self, value: str) -> None:
         self.overrides["night.ready_time"] = value
+        self._rebuild_cfg()
+        self._persist()
+        self._notify()
+
+    def day_enabled(self, day: str) -> bool:
+        return day in self.cfg.night.days
+
+    def day_ready_time(self, day: str) -> str:
+        return ready_time_for(self.cfg.night, day)
+
+    @property
+    def next_ready_time(self) -> datetime | None:
+        return next_ready(dt_util.now(), self.cfg.night, telework_tomorrow=self.telework_tomorrow)
+
+    async def async_set_day_enabled(self, day: str, value: bool) -> None:
+        self.overrides[f"night.day.{day}.enabled"] = bool(value)
+        self._rebuild_cfg()
+        self._persist()
+        self._notify()
+
+    async def async_set_day_time(self, day: str, value: str) -> None:
+        self.overrides[f"night.day.{day}.ready_time"] = value
         self._rebuild_cfg()
         self._persist()
         self._notify()
@@ -394,13 +463,19 @@ class SolarSurplusManager:
 
     def _build_inputs(self, *, strict: bool = True) -> Inputs | None:
         src = self.loaded.sources
-        production = self._power_w(src.production)
-        meter = self._power_w(src.meter)
-        missing = [
-            name
-            for name, value in (("produzione", production), ("contatore", meter))
-            if value is None
-        ]
+        values: dict[str, float | None] = {
+            "production": self._power_w(src.production) if src.production else None,
+            "meter": self._power_w(src.meter) if src.meter else None,
+            "export": self._power_w(src.grid_export) if src.grid_export else None,
+            "import": self._power_w(src.grid_import) if src.grid_import else None,
+        }
+        labels = {
+            "production": "produzione",
+            "meter": "contatore",
+            "export": "export",
+            "import": "import",
+        }
+        missing = [labels[key] for key in REQUIRED_SOURCES[src.profile] if values[key] is None]
         sun = self.hass.states.get(src.sun)
         if sun is None or sun.state in ("unknown", "unavailable"):
             missing.append("sole")
@@ -417,13 +492,15 @@ class SolarSurplusManager:
             setpoint = self._virtual_setpoint
         return Inputs(
             now=dt_util.utcnow(),
-            production_w=production or 0.0,
-            net_meter_w=meter or 0.0,
             wallbox_w=wb.power_w,
             wallbox_connected=wb.connected,
             wallbox_charging=wb.charging,
             current_setpoint_a=setpoint,
             sun_up=bool(sun and sun.state == "above_horizon"),
+            production_w=values["production"] or 0.0,
+            meter_w=values["meter"] or 0.0,
+            grid_export_w=values["export"] or 0.0,
+            grid_import_w=values["import"] or 0.0,
             enabled=self.enabled,
             car_battery_pct=self._float_state(src.car_battery),
             remaining_production_kwh=self._float_state(src.remaining_production),
@@ -501,7 +578,12 @@ class SolarSurplusManager:
                 self._notify()
                 return
             self.estimate = estimate(
-                inp.production_w, inp.net_meter_w, inp.wallbox_w, self.cfg.estimator
+                inp.production_w,
+                inp.meter_w,
+                inp.wallbox_w,
+                self.cfg.estimator,
+                export_w=inp.grid_export_w,
+                import_w=inp.grid_import_w,
             )
             await self._check_pending_start(inp)
             decision = self.controller.evaluate(inp)
@@ -557,8 +639,8 @@ class SolarSurplusManager:
     # ------------------------------------------------------------------ ricarica notturna
 
     async def _telework_check(self, now: datetime) -> None:
+        """Legge il calendario del telelavoro: il weekend lo gestisce la programmazione."""
         tomorrow = dt_util.now() + timedelta(days=1)
-        weekend = tomorrow.weekday() >= 5
         events = False
         calendar = self.loaded.sources.telework_calendar
         if calendar:
@@ -580,9 +662,10 @@ class SolarSurplusManager:
                 self._record_system(
                     "calendar_failed", f"Calendario non leggibile: {err}", "warning"
                 )
-        self.telework_tomorrow = weekend or events
-        reason = "weekend" if weekend else ("telelavoro" if events else "giorno in ufficio")
-        self._record_system("telework", f"Domani: {reason}")
+        self.telework_tomorrow = events
+        self._record_system(
+            "telework", "Domani: telelavoro" if events else "Domani: nessun evento di telelavoro"
+        )
         self._persist()
         self._notify()
 
@@ -600,14 +683,19 @@ class SolarSurplusManager:
                 "night_plan_failed", "Batteria dell'auto non disponibile", "warning"
             )
             return
-        plan = plan_night_start(
+        result = plan_night(
             dt_util.now(), battery, self.cfg.night, telework_tomorrow=self.telework_tomorrow
         )
-        if plan is None:
+        if result.plan is None:
             self._clear_night_schedule()
-            self._record_system("night_not_needed", "Nessuna ricarica notturna necessaria")
+            reasons = {
+                "not_scheduled": "Nessuna ricarica notturna: domani non è un giorno in programma",
+                "telework": "Nessuna ricarica notturna: domani telelavoro",
+                "battery_ok": "Nessuna ricarica notturna: batteria sufficiente",
+            }
+            self._record_system("night_not_needed", reasons[result.reason])
         else:
-            self._schedule_night(plan)
+            self._schedule_night(result.plan)
         self._persist()
         self._notify()
 

@@ -72,9 +72,7 @@ async def async_setup_entry(
             SolarBinarySensor(
                 m, "stop_timer", "Timer di stop attivo", lambda m: m.controller.stop_timer_active
             ),
-            SolarBinarySensor(
-                m, "telework", "Domani telelavoro o weekend", lambda m: m.telework_tomorrow
-            ),
+            SolarBinarySensor(m, "telework", "Domani telelavoro", lambda m: m.telework_tomorrow),
             SolarBinarySensor(
                 m, "aligned", "Decisione allineata alla wallbox", _aligned, requires_wallbox=True
             ),

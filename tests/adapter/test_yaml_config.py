@@ -80,3 +80,38 @@ def test_invalid_configuration(data):
 def test_missing_file_is_an_error_when_a_path_is_given(tmp_path):
     with pytest.raises(ConfigError):
         load_yaml_config(tmp_path / "x.yaml", FALLBACK)
+
+
+@pytest.mark.parametrize(
+    ("profile", "sources"),
+    [
+        ("house_signed", {"meter": "sensor.m"}),
+        ("grid_signed", {"meter": "sensor.m", "invert_sign": True}),
+        ("load_gross", {"production": "sensor.p", "meter": "sensor.m"}),
+        ("export_import", {"export": "sensor.e", "import": "sensor.i"}),
+    ],
+)
+def test_each_profile_needs_only_its_own_sensors(profile, sources):
+    loaded = parse_config({"sources": {"profile": profile, **sources}})
+    assert loaded.sources.profile == profile
+    assert loaded.core.estimator.profile == profile
+
+
+@pytest.mark.parametrize(
+    "sources",
+    [
+        {"profile": "house_signed"},
+        {"profile": "export_import", "export": "sensor.e"},
+        {"profile": "boh", "meter": "sensor.m"},
+        {"profile": "grid_signed", "meter": "sensor.m", "invert_sign": "si"},
+    ],
+)
+def test_profile_requirements_are_enforced(sources):
+    with pytest.raises(ConfigError):
+        build_sources(sources)
+
+
+def test_yaml_estimator_section_can_override_the_chosen_profile():
+    loaded = parse_config({"estimator": {"min_load_w": 150}}, FALLBACK)
+    assert loaded.core.estimator.min_load_w == 150
+    assert loaded.core.estimator.profile == "net_abs"

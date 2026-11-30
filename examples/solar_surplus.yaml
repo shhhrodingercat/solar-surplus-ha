@@ -47,7 +47,9 @@ night:
   current_a: 10
   voltage_v: 230
   phases: 1
-  ready_time: "07:30"
+  ready_time: "07:30"             # ora predefinita in cui l'auto deve essere pronta
+  days: [mon, tue, wed, thu, fri] # giorni in cui serve l'auto pronta (mon..sun)
+  day_ready_time: {}              # ore diverse per singoli giorni, es. {fri: "07:00"}
   margin_min: 30
   telework_check_time: "20:00"
   plan_time: "21:00"

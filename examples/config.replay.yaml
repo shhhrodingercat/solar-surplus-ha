@@ -14,6 +14,12 @@ replay:
   wallbox_entity: sensor.wallbox_potenza   # opzionale: potenza reale per il confronto
 
 estimator:
+  # Schema di misura: net_abs (default), house_signed, grid_signed, load_gross, export_import.
+  # Con gli schemi diversi da net_abs indica nella sezione replay le entità del tuo CSV
+  # (meter_entity, export_entity, import_entity, production_entity) e power_scale se in kW.
+  profile: net_abs
+  # invert_sign: false              # contatori con segno: true se positivo = immissione
+  # consumption_includes_wallbox: false   # schema load_gross
   min_production_w: 30      # sotto questa produzione il segno è noto (import)
   min_load_w: 90            # consumo minimo plausibile della casa
 

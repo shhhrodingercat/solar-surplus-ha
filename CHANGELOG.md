@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.4.0
+
+- **Programmazione settimanale** della ricarica notturna: giorni in cui serve l'auto pronta e ora
+  diversa per ogni giorno, con interruttori e orari tra le entità, un passo nel config flow e
+  la sezione `night.days` / `night.day_ready_time` nel YAML. Di default da lunedì a venerdì.
+- Il weekend non è più escluso a codice: lo decide la programmazione. Il calendario del telelavoro
+  resta un'esclusione in più per il giorno dopo.
+- Nuovi: sensore *Prossima auto pronta*, scheda *Settimana* nella dashboard. Rinominati: *Domani
+  telelavoro* (prima «… o weekend») e *Ora predefinita auto pronta* (prima «Auto pronta alle»).
+- Il registro spiega perché una notte non è stata pianificata.
+
+## 0.3.0
+
+- **Schemi di misura**: oltre al contatore non direzionale + produzione, ora si possono usare un
+  contatore bidirezionale sulla linea di casa o al punto di consegna, produzione + consumo lordo, o due
+  sensori separati per export e import. Gestiti anche dal replay.
+- **Config flow guidato**: credenziali con spiegazioni, scelta dello schema, sensori dello schema,
+  informazioni facoltative e domanda sull'impostazione immediata delle soglie. Ogni campo ha una
+  descrizione. Le opzioni ripetono i passi di misura.
+- Nuova entità: capacità della batteria dell'auto.
+- README riscritto.
+
 ## 0.2.1
 
 - Il file YAML è facoltativo: le sorgenti si scelgono nel config flow (secondo passo, con selettori

@@ -11,8 +11,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import SolarSurplusConfigEntry
+from .core import DAYS
 from .entity import SolarSurplusEntity
 from .manager import SolarSurplusManager
+from .settings import DAY_LABELS_IT
 
 
 class SolarSwitch(SolarSurplusEntity, SwitchEntity):
@@ -47,8 +49,21 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: SolarSurplusConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     m = entry.runtime_data
+    day_switches = [
+        SolarSwitch(
+            m,
+            f"day_{day}",
+            f"Auto pronta {DAY_LABELS_IT[day]}",
+            lambda m, day=day: m.day_enabled(day),
+            lambda value, day=day: m.async_set_day_enabled(day, value),
+            "mdi:calendar-check",
+            EntityCategory.CONFIG,
+        )
+        for day in DAYS
+    ]
     async_add_entities(
         [
+            *day_switches,
             SolarSwitch(
                 m, "dry_run", "Dry-run", lambda m: m.dry_run, m.async_set_dry_run, "mdi:test-tube"
             ),

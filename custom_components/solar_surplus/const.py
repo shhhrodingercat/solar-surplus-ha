@@ -9,6 +9,7 @@ CONF_DEVICE_ID = "device_id"
 CONF_CONFIG_PATH = "config_path"
 CONF_DRIVER = "driver"
 CONF_SOURCES = "sources"
+CONF_INITIAL_SETTINGS = "initial_settings"
 
 DEFAULT_DRIVER = "tuya_cloud"
 API_REGIONS = ["eu", "us", "cn", "in"]

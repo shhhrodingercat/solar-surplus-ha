@@ -36,7 +36,8 @@ views:
         entities:
           - binary_sensor.solar_surplus_timer_di_stop_attivo
           - sensor.solar_surplus_scadenza_timer_di_stop
-          - binary_sensor.solar_surplus_domani_telelavoro_o_weekend
+          - binary_sensor.solar_surplus_domani_telelavoro
+          - sensor.solar_surplus_prossima_auto_pronta
           - sensor.solar_surplus_prossimo_avvio_notte
       - type: history-graph
         title: Potenze (12 ore)
@@ -78,8 +79,9 @@ views:
         entities:
           - number.solar_surplus_batteria_minima_notte
           - number.solar_surplus_corrente_notte
+          - number.solar_surplus_capacita_batteria_auto
           - number.solar_surplus_margine_notte
-          - time.solar_surplus_auto_pronta_alle
+          - time.solar_surplus_ora_predefinita_auto_pronta
       - type: entities
         title: Stima e wallbox
         entities:
@@ -87,6 +89,39 @@ views:
           - switch.solar_surplus_riavvio_prima_dell_avvio
           - button.solar_surplus_riavvia_wallbox
           - button.solar_surplus_ripristina_impostazioni_da_yaml
+
+  - title: Settimana
+    path: settimana
+    icon: mdi:calendar-week
+    cards:
+      - type: entities
+        title: Giorni in cui serve l'auto pronta
+        entities:
+          - switch.solar_surplus_auto_pronta_il_lunedi
+          - switch.solar_surplus_auto_pronta_il_martedi
+          - switch.solar_surplus_auto_pronta_il_mercoledi
+          - switch.solar_surplus_auto_pronta_il_giovedi
+          - switch.solar_surplus_auto_pronta_il_venerdi
+          - switch.solar_surplus_auto_pronta_il_sabato
+          - switch.solar_surplus_auto_pronta_la_domenica
+      - type: entities
+        title: A che ora deve essere pronta
+        entities:
+          - time.solar_surplus_ora_predefinita_auto_pronta
+          - time.solar_surplus_ora_auto_pronta_il_lunedi
+          - time.solar_surplus_ora_auto_pronta_il_martedi
+          - time.solar_surplus_ora_auto_pronta_il_mercoledi
+          - time.solar_surplus_ora_auto_pronta_il_giovedi
+          - time.solar_surplus_ora_auto_pronta_il_venerdi
+          - time.solar_surplus_ora_auto_pronta_il_sabato
+          - time.solar_surplus_ora_auto_pronta_la_domenica
+      - type: entities
+        title: Ricarica notturna
+        entities:
+          - binary_sensor.solar_surplus_domani_telelavoro
+          - switch.solar_surplus_salta_la_notte_di_stasera
+          - sensor.solar_surplus_prossima_auto_pronta
+          - sensor.solar_surplus_prossimo_avvio_notte
 
   - title: Diagnostica
     path: diagnostica

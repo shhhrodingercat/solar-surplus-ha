@@ -43,19 +43,27 @@ class LogEntry:
 
 @dataclass(frozen=True)
 class Inputs:
-    """Fotografia degli ingressi a un dato istante."""
+    """Fotografia degli ingressi a un dato istante.
+
+    Quali misure servono dipende dal profilo (`estimator.profile`): produzione, lettura del
+    contatore, oppure export e import al punto di consegna. Le altre restano a zero.
+    """
 
     now: datetime
-    production_w: float
-    """Potenza prodotta dal microinverter (W)."""
-    net_meter_w: float
-    """Lettura del contatore sulla linea A (W), non direzionale: valore assoluto."""
     wallbox_w: float
-    """Potenza assorbita dalla wallbox, linea B (W)."""
+    """Potenza assorbita dalla wallbox (W)."""
     wallbox_connected: bool
     wallbox_charging: bool
     current_setpoint_a: int
     sun_up: bool
+    production_w: float = 0.0
+    """Potenza prodotta (W)."""
+    meter_w: float = 0.0
+    """Lettura del contatore (W): valore assoluto, con segno o consumo lordo, secondo il profilo."""
+    grid_export_w: float = 0.0
+    """Export al punto di consegna (W), profilo export_import."""
+    grid_import_w: float = 0.0
+    """Import al punto di consegna (W), profilo export_import."""
     enabled: bool = True
     car_battery_pct: float | None = None
     remaining_production_kwh: float | None = None
