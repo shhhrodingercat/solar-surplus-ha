@@ -69,14 +69,6 @@ async def async_setup_entry(
             ),
             SolarSwitch(
                 m,
-                "enabled",
-                "Gestione abilitata",
-                lambda m: m.enabled,
-                m.async_set_enabled,
-                "mdi:power",
-            ),
-            SolarSwitch(
-                m,
                 "skip_night",
                 "Salta la notte di stasera",
                 lambda m: m.skip_night,

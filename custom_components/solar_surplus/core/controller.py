@@ -113,8 +113,13 @@ class Controller:
     def _run(self, inp: Inputs, est: Estimate, d: Decision) -> None:
         # 1. gestione disabilitata (la modalità manuale non viene toccata)
         if not inp.enabled and self.mode is not Mode.MANUAL:
-            if self.mode is not Mode.IDLE or inp.wallbox_charging:
-                self._stop(inp, d, "disabled", "Sessione terminata: gestione disabilitata")
+            if self.mode is not Mode.IDLE:
+                self._stop(inp, d, "disabled", "Sessione terminata: gestione spenta")
+            elif inp.wallbox_charging and not inp.shadow and self._unauthorized_allowed(inp):
+                self._stop(inp, d, "disabled", "Ricarica fermata: gestione spenta")
+                self._unauthorized_until = inp.now + timedelta(
+                    minutes=self.cfg.wallbox.unauthorized_stop_throttle_min
+                )
             return
 
         # 2. manuale: nessun automatismo

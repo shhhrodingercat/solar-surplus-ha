@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+- **Config flow in linguaggio chiaro**: ogni campo ha un'etichetta che dice cosa selezionare
+  («Seleziona il sensore che misura la potenza che IMMETTI in rete») e una spiegazione; ogni
+  schermata spiega cosa si sta configurando e c'è una panoramica dei passi all'inizio.
+- **Nuovo passo «Controlla le letture»**: mostra cosa leggono i sensori scelti e cosa significa
+  («stai prelevando circa 350 W dalla rete»), per verificare schema, sensori e segni prima di
+  continuare. Anche nelle opzioni.
+- **Comandi manuali tra i controlli principali**: pulsanti *Avvia ricarica* e *Ferma ricarica*,
+  *Modo di controllo* con tre voci (Automatico, Manuale, Spento) e *Corrente manuale* come cursore.
+  L'interruttore *Gestione abilitata* è sostituito dal modo *Spento*.
+- Un test della notte dipendeva dall'ora di esecuzione: ora l'ora è iniettabile.
+
 ## 0.4.0
 
 - **Programmazione settimanale** della ricarica notturna: giorni in cui serve l'auto pronta e ora

@@ -43,6 +43,8 @@ async def through_sources(hass, profile, sources, extras=None):
     result = await configure(hass, result["flow_id"], {"profile": profile})
     assert result["step_id"] == f"sources_{profile}"
     result = await configure(hass, result["flow_id"], sources)
+    assert result["step_id"] == "check"
+    result = await configure(hass, result["flow_id"], {"ok": True})
     assert result["step_id"] == "extras"
     return await configure(hass, result["flow_id"], extras or {})
 
@@ -193,6 +195,8 @@ async def test_options_flow_changes_the_measurement_scheme(hass, integration):
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"meter": "sensor.contatore_potenza", "invert_sign": True}
     )
+    assert result["step_id"] == "check"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"ok": True})
     assert result["step_id"] == "extras"
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -223,3 +227,52 @@ async def test_weekly_schedule_chosen_in_the_flow_is_applied(hass, fake_driver):
 async def test_schedule_step_is_skipped_without_the_car_battery(hass, fake_driver):
     result = await through_sources(hass, "net_abs", NET_ABS)
     assert result["step_id"] == "ask_thresholds"
+
+
+async def test_the_check_step_shows_what_the_sensors_read(hass, fake_driver):
+    hass.config.language = "it"
+    hass.states.async_set("sensor.exp", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.imp", "350", {"unit_of_measurement": "W"})
+    result = await credentials_step(hass)
+    result = await configure(hass, result["flow_id"], {"profile": "export_import"})
+    result = await configure(
+        hass, result["flow_id"], {"export": "sensor.exp", "import": "sensor.imp"}
+    )
+    assert result["step_id"] == "check"
+    placeholders = result["description_placeholders"]
+    assert "sensor.exp" in placeholders["readings"] and "350 W" in placeholders["readings"]
+    assert "prelevando circa 350 W" in placeholders["result"]
+
+
+async def test_check_step_reports_unreadable_sensors_and_can_go_back(hass, fake_driver):
+    hass.config.language = "it"
+    result = await credentials_step(hass)
+    result = await configure(hass, result["flow_id"], {"profile": "net_abs"})
+    result = await configure(hass, result["flow_id"], NET_ABS)  # sensori inesistenti
+    assert result["step_id"] == "check"
+    assert "non disponibile" in result["description_placeholders"]["readings"]
+    assert "Non riesco a leggere" in result["description_placeholders"]["result"]
+    result = await configure(hass, result["flow_id"], {"ok": False})
+    assert result["step_id"] == "measure"
+
+
+async def test_check_step_for_a_signed_meter_tells_the_direction(hass, fake_driver):
+    hass.config.language = "it"
+    hass.states.async_set("sensor.rete", "-1.2", {"unit_of_measurement": "kW"})
+    result = await credentials_step(hass)
+    result = await configure(hass, result["flow_id"], {"profile": "grid_signed"})
+    result = await configure(hass, result["flow_id"], {"meter": "sensor.rete"})
+    assert "immettendo circa 1200 W" in result["description_placeholders"]["result"]
+    # convenzione opposta: ora lo stesso numero significa prelievo
+    result = await configure(hass, result["flow_id"], {"ok": False})
+    result = await configure(hass, result["flow_id"], {"profile": "grid_signed"})
+    result = await configure(hass, result["flow_id"], {"meter": "sensor.rete", "invert_sign": True})
+    assert "prelevando circa 1200 W" in result["description_placeholders"]["result"]
+
+
+async def test_check_step_speaks_english_when_home_assistant_does(hass, fake_driver):
+    hass.states.async_set("sensor.rete", "-1.2", {"unit_of_measurement": "kW"})
+    result = await credentials_step(hass)
+    result = await configure(hass, result["flow_id"], {"profile": "grid_signed"})
+    result = await configure(hass, result["flow_id"], {"meter": "sensor.rete"})
+    assert "feeding about 1200 W into the grid" in result["description_placeholders"]["result"]

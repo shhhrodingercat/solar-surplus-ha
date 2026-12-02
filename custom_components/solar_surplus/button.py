@@ -15,8 +15,6 @@ from .manager import SolarSurplusManager
 
 
 class SolarButton(SolarSurplusEntity, ButtonEntity):
-    _attr_entity_category = EntityCategory.CONFIG
-
     def __init__(
         self,
         manager: SolarSurplusManager,
@@ -24,10 +22,12 @@ class SolarButton(SolarSurplusEntity, ButtonEntity):
         name: str,
         action: Callable[[], Awaitable[None]],
         icon: str,
+        config: bool = True,
     ) -> None:
         super().__init__(manager, key, name)
         self._action = action
         self._attr_icon = icon
+        self._attr_entity_category = EntityCategory.CONFIG if config else None
 
     async def async_press(self) -> None:
         await self._action()
@@ -39,6 +39,12 @@ async def async_setup_entry(
     m = entry.runtime_data
     async_add_entities(
         [
+            SolarButton(
+                m, "manual_start", "Avvia ricarica", m.async_manual_start, "mdi:play-circle", False
+            ),
+            SolarButton(
+                m, "manual_stop", "Ferma ricarica", m.async_manual_stop, "mdi:stop-circle", False
+            ),
             SolarButton(
                 m, "reboot", "Riavvia wallbox", m.async_reboot_wallbox, "mdi:restart-alert"
             ),

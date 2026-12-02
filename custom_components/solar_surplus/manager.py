@@ -56,7 +56,8 @@ from .core import (
     ready_time_for,
 )
 from .drivers import CannotConnect, WallboxDriver, WallboxState
-from .settings import DEFAULT_MANUAL_CURRENT_A, INT_KEYS, NUMBER_BY_KEY
+from .readings import read_power_w
+from .settings import CONTROL_MODES, DEFAULT_MANUAL_CURRENT_A, INT_KEYS, NUMBER_BY_KEY
 from .yaml_config import REQUIRED_SOURCES, LoadedConfig, PowerSource
 
 _LOGGER = logging.getLogger(__name__)
@@ -131,6 +132,8 @@ class SolarSurplusManager:
         self._was_charging = False
         self._reported_problem: str | None = None
         self._quick_poll = False
+        self._now: Callable[[], datetime] = dt_util.now
+        """Ora locale corrente: iniettabile nei test per la pianificazione notturna."""
 
     # ------------------------------------------------------------------ ciclo di vita
 
@@ -393,12 +396,6 @@ class SolarSurplusManager:
         self._notify()
         await self.async_evaluate()
 
-    async def async_set_enabled(self, value: bool) -> None:
-        self.enabled = value
-        self._persist()
-        self._notify()
-        await self.async_evaluate()
-
     async def async_set_skip_night(self, value: bool) -> None:
         self.skip_night = value
         self._persist()
@@ -406,22 +403,42 @@ class SolarSurplusManager:
 
     @property
     def control_mode(self) -> str:
-        return "Manuale" if self.controller.mode is Mode.MANUAL else "Automatico"
+        if self.controller.mode is Mode.MANUAL:
+            return "Manuale"
+        return "Automatico" if self.enabled else "Spento"
 
     async def async_set_control_mode(self, value: str) -> None:
+        """Automatico: decide il sistema; Manuale: corrente fissa; Spento: ferma tutto."""
+        if value not in CONTROL_MODES:
+            raise ServiceValidationError(f"Modo di controllo sconosciuto: {value}")
         async with self._eval_lock:
+            self.enabled = value != "Spento"
             inp = self._build_inputs(strict=False)
             if inp is None:
                 raise ServiceValidationError("Wallbox non raggiungibile")
-            if value == "Manuale" and self.controller.mode is not Mode.MANUAL:
+            was_manual = self.controller.mode is Mode.MANUAL
+            decision = None
+            if value == "Manuale":
                 decision = self.controller.enter_manual(inp, self.manual_current_a)
-            elif value == "Automatico" and self.controller.mode is Mode.MANUAL:
+            elif was_manual:
                 decision = self.controller.exit_manual(inp)
-            else:
-                return
-            await self._handle(decision, inp)
+            elif value == "Spento":
+                decision = self.controller.evaluate(inp)
+            if decision is not None:
+                await self._handle(decision, inp)
+            self._record_system("control_mode", f"Modo di controllo: {value}")
             self._persist()
             self._notify()
+        if value != "Manuale":
+            await self.async_evaluate()
+
+    async def async_manual_start(self) -> None:
+        """Pulsante «Avvia ricarica»: modo manuale e avvio alla corrente manuale."""
+        await self.async_set_control_mode("Manuale")
+
+    async def async_manual_stop(self) -> None:
+        """Pulsante «Ferma ricarica»: ferma la ricarica e spegne la gestione automatica."""
+        await self.async_set_control_mode("Spento")
 
     async def async_reboot_wallbox(self) -> None:
         if self.dry_run:
@@ -434,21 +451,7 @@ class SolarSurplusManager:
     # ------------------------------------------------------------------ lettura sorgenti
 
     def _power_w(self, source: PowerSource) -> float | None:
-        state = self.hass.states.get(source.entity_id)
-        if state is None or state.state in ("unknown", "unavailable"):
-            return None
-        try:
-            value = float(state.state)
-        except ValueError:
-            return None
-        if source.scale is not None:
-            return value * source.scale
-        unit = state.attributes.get("unit_of_measurement")
-        if unit == "kW":
-            return value * 1000
-        if unit == "MW":
-            return value * 1_000_000
-        return value
+        return read_power_w(self.hass, source)
 
     def _float_state(self, entity_id: str | None) -> float | None:
         if not entity_id:
@@ -640,7 +643,7 @@ class SolarSurplusManager:
 
     async def _telework_check(self, now: datetime) -> None:
         """Legge il calendario del telelavoro: il weekend lo gestisce la programmazione."""
-        tomorrow = dt_util.now() + timedelta(days=1)
+        tomorrow = self._now() + timedelta(days=1)
         events = False
         calendar = self.loaded.sources.telework_calendar
         if calendar:
@@ -684,7 +687,7 @@ class SolarSurplusManager:
             )
             return
         result = plan_night(
-            dt_util.now(), battery, self.cfg.night, telework_tomorrow=self.telework_tomorrow
+            self._now(), battery, self.cfg.night, telework_tomorrow=self.telework_tomorrow
         )
         if result.plan is None:
             self._clear_night_schedule()

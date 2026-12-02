@@ -15,6 +15,10 @@ class NumberSpec:
     step: float
     unit: str | None = None
     icon: str | None = None
+    slider: bool = False
+    """Mostrato come cursore invece che come casella numerica."""
+    config: bool = True
+    """Nella sezione Configurazione del dispositivo (False = tra i controlli principali)."""
 
 
 NUMBER_SPECS: tuple[NumberSpec, ...] = (
@@ -50,7 +54,17 @@ NUMBER_SPECS: tuple[NumberSpec, ...] = (
     NumberSpec(
         "estimator.min_load_w", "Consumo minimo casa", 0, 1000, 10, "W", "mdi:home-lightning-bolt"
     ),
-    NumberSpec("manual_current_a", "Corrente manuale", 6, 16, 1, "A", "mdi:hand-back-right"),
+    NumberSpec(
+        "manual_current_a",
+        "Corrente manuale",
+        6,
+        16,
+        1,
+        "A",
+        "mdi:current-ac",
+        slider=True,
+        config=False,
+    ),
 )
 
 NUMBER_BY_KEY = {spec.key: spec for spec in NUMBER_SPECS}
@@ -64,7 +78,7 @@ INT_KEYS = {
 
 DEFAULT_MANUAL_CURRENT_A = 10
 
-CONTROL_MODES = ("Automatico", "Manuale")
+CONTROL_MODES = ("Automatico", "Manuale", "Spento")
 
 DAY_NAMES_IT = {
     "mon": "lunedì",

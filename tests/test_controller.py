@@ -197,3 +197,12 @@ def test_restore_keeps_the_session_alive_after_a_restart(t0):
     d = c.evaluate(make_inputs(t0, wallbox_charging=True, production_w=1500, meter_w=1000,
                                wallbox_w=1200))  # fmt: skip
     assert d.mode is Mode.SOLAR and not any(k.kind is CommandKind.STOP for k in d.commands)
+
+
+def test_off_mode_stops_charging_started_elsewhere_but_not_every_minute(t0):
+    c = Controller(load_config())
+    busy = dict(enabled=False, wallbox_charging=True, meter_w=200)
+    d = c.evaluate(make_inputs(t0, **busy))
+    assert kinds(d) == [CommandKind.STOP] and d.logs[0].code == "disabled"
+    assert not c.evaluate(make_inputs(t0 + timedelta(minutes=1), **busy)).commands
+    assert kinds(c.evaluate(make_inputs(t0 + timedelta(minutes=6), **busy))) == [CommandKind.STOP]

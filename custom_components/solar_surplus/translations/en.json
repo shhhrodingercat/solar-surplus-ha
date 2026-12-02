@@ -2,13 +2,13 @@
   "config": {
     "step": {
       "user": {
-        "title": "Solar Surplus: connect the wallbox",
-        "description": "This step connects the integration to your wallbox through the Tuya cloud. The values are in your cloud project on the Tuya IoT platform (iot.tuya.com): *Overview* shows the Access ID and Access Secret, the device list shows the wallbox ID. If another system already controls the wallbox, use the same project. After Submit I check that the wallbox answers.",
+        "title": "Connect the wallbox",
+        "description": "I will guide you in a few steps: **1)** connect the wallbox, **2)** how your installation measures energy, **3)** the sensors to use plus a check of the readings, **4)** optional information, **5)** operating thresholds (optional). Everything starts in *dry-run*: the integration watches and logs what it would do, without controlling anything until you decide.\n\n**This step connects the wallbox through the Tuya cloud.** The values are in your cloud project on the Tuya IoT platform (iot.tuya.com): *Overview* shows the Access ID and Access Secret, the device list shows the wallbox ID. If another system already controls the wallbox, use the same project. After *Submit* I check that the wallbox answers.",
         "data": {
-          "api_region": "Tuya project region",
-          "api_key": "Access ID (Client ID)",
-          "api_secret": "Access Secret (Client Secret)",
-          "device_id": "Device ID (wallbox)"
+          "api_region": "Select the region of your Tuya project",
+          "api_key": "Enter the Access ID (Client ID) of the Tuya project",
+          "api_secret": "Enter the Access Secret (Client Secret) of the Tuya project",
+          "device_id": "Enter the device ID (your wallbox)"
         },
         "data_description": {
           "api_region": "The data center chosen when the Tuya project was created.",
@@ -19,149 +19,159 @@
       },
       "measure": {
         "title": "How does your installation measure energy?",
-        "description": "To know how much solar energy is spare, the integration must understand what your sensors measure. Pick the scheme closest to yours; the README has drawings and examples.\n\n- **Non-directional meter + production**: a production sensor and a meter that only reports *how much* power flows, not the direction (absolute value).\n- **Bidirectional meter on the house line**: a signed meter on the house line; the wallbox is on another line.\n- **Bidirectional meter at the grid connection**: a signed meter at the grid connection; it includes the wallbox.\n- **Production + gross consumption**: a production sensor and a total house consumption sensor.\n- **Two sensors: export and import**: one sensor with the power fed into the grid and one with the power drawn.",
+        "description": "To know **how much solar energy is spare**, I need to know what your sensors measure. Pick the scheme closest to your installation (the README has drawings and examples). The next step asks **only** for the sensors of that scheme.\n\n- **Unsigned meter + production**: you have PV production and a meter that tells *how much* power flows but **not** whether you are drawing or feeding (a single, always positive number).\n- **Signed meter on the house line**: a meter that is positive one way and negative the other, on the house line. The wallbox is on another line.\n- **Signed meter at the grid connection**: same, but installed where the grid arrives: it also measures the wallbox.\n- **Production + total consumption**: a production sensor and a whole-house consumption sensor.\n- **Two sensors: fed-in and drawn power**: one sensor with the power you **give** to the grid and another with the power you **take** from it.",
         "data": {
-          "profile": "Measurement scheme"
+          "profile": "Select the measurement scheme of your installation"
         }
       },
       "sources_net_abs": {
-        "title": "Non-directional meter + production",
-        "description": "Pick the production sensor and the meter sensor. The sign (drawing or feeding) is estimated: it works well, with one limit described in the README. Units (W or kW) are detected. The wallbox must be on a line this meter does not measure.",
+        "title": "Sensors: unsigned meter + production",
+        "description": "Here you set the two sensors of the *unsigned meter + production* scheme. I estimate the sign (whether you are drawing or feeding); it works well, with one limit explained in the README. Units (W or kW) are detected.\n\n**The wallbox must be on a line this meter does not measure.**\n\nThe next step shows what I read, so you can check it is right.",
         "data": {
-          "production": "Solar production sensor",
-          "meter": "Meter sensor (absolute value)"
+          "production": "Select the sensor that measures the power produced by the PV system",
+          "meter": "Select the meter sensor on the house line (unsigned number)"
         },
         "data_description": {
-          "production": "Power produced by the PV system, in W or kW.",
-          "meter": "Power flowing on the house line. It does not need a sign."
+          "production": "The inverter instantaneous power, in W or kW.",
+          "meter": "A number telling how much power flows, even if it does not tell the direction."
         }
       },
       "sources_house_signed": {
-        "title": "Bidirectional meter on the house line",
-        "description": "A signed meter on the house line. The wallbox is on another line and is not included in this measure.",
+        "title": "Sensors: signed meter on the house line",
+        "description": "Here you set the **signed** meter installed on the house line. The wallbox is on another line and its power is **not** included in this measure.\n\nAfter choosing the sensor I show what I read and whether you seem to be drawing or feeding: if it is reversed, go back and tick the sign box.",
         "data": {
-          "meter": "Meter sensor (signed)",
-          "invert_sign": "The meter is positive when feeding the grid",
-          "production": "Production sensor (optional)"
+          "meter": "Select the signed meter sensor on the house line",
+          "invert_sign": "My meter shows positive values when I feed energy into the grid",
+          "production": "Select the PV production sensor (optional)"
         },
         "data_description": {
-          "meter": "By default positive = drawing from the grid, negative = feeding it, in W or kW.",
-          "invert_sign": "Enable it if your meter uses the opposite convention.",
-          "production": "Only used to show the estimated house consumption."
+          "meter": "By default the number is positive when you draw from the grid and negative when you feed it.",
+          "invert_sign": "Tick it if your meter does the opposite: positive when you feed the grid.",
+          "production": "Optional: only used to show how much the house consumes."
         }
       },
       "sources_grid_signed": {
-        "title": "Bidirectional meter at the grid connection",
-        "description": "A signed meter at the grid connection: it includes the wallbox, which the integration compensates for.",
+        "title": "Sensors: signed meter at the grid connection",
+        "description": "Here you set the **signed** meter installed where the grid arrives. Its measure **includes the wallbox**: I compensate for it to know how much energy is spare for the house.\n\nAfter choosing the sensor I show what I read and whether you seem to be drawing or feeding: if it is reversed, go back and tick the sign box.",
         "data": {
-          "meter": "Meter sensor (signed)",
-          "invert_sign": "The meter is positive when feeding the grid",
-          "production": "Production sensor (optional)"
+          "meter": "Select the signed meter sensor at the grid connection",
+          "invert_sign": "My meter shows positive values when I feed energy into the grid",
+          "production": "Select the PV production sensor (optional)"
         },
         "data_description": {
-          "meter": "By default positive = drawing from the grid, negative = feeding it, in W or kW.",
-          "invert_sign": "Enable it if your meter uses the opposite convention.",
-          "production": "Only used to show the estimated house consumption."
+          "meter": "By default the number is positive when you draw from the grid and negative when you feed it.",
+          "invert_sign": "Tick it if your meter does the opposite: positive when you feed the grid.",
+          "production": "Optional: only used to show how much the house consumes."
         }
       },
       "sources_load_gross": {
-        "title": "Production + gross house consumption",
-        "description": "A production sensor and a total house consumption sensor. If the consumption also includes the wallbox, tick the box.",
+        "title": "Sensors: production + total house consumption",
+        "description": "Here you set two sensors: PV **production** and the **total consumption** of the house. The spare energy is the difference.\n\nIf the consumption you measure also includes the wallbox (same panel), tick the box.",
         "data": {
-          "production": "Solar production sensor",
-          "meter": "House consumption sensor",
-          "consumption_includes_wallbox": "Consumption includes the wallbox"
+          "production": "Select the sensor that measures the power produced by the PV system",
+          "meter": "Select the sensor that measures the total house consumption",
+          "consumption_includes_wallbox": "The total consumption also includes the wallbox"
         },
         "data_description": {
-          "production": "Power produced by the PV system, in W or kW.",
-          "meter": "Instantaneous total consumption, in W or kW.",
+          "production": "The inverter instantaneous power, in W or kW.",
+          "meter": "The instantaneous consumption of the whole house, in W or kW.",
           "consumption_includes_wallbox": "Tick it if the wallbox is on the same panel and already counted in this sensor."
         }
       },
       "sources_export_import": {
-        "title": "Two sensors: export and import",
-        "description": "Two separate sensors measured at the grid connection: power fed in and power drawn. They include the wallbox, which the integration compensates for.",
+        "title": "Sensors: fed-in power and drawn power",
+        "description": "Here you set **two different sensors**, both measured where the grid arrives and with **always positive** values:\n\n- **Fed-in (export)**: the power you are **giving** to the grid. High with sun and low consumption, zero when you draw energy.\n- **Drawn (import)**: the power you are **taking** from the grid. High when you consume more than you produce, zero when you feed energy.\n\nIf you have a single sensor going from positive to negative, **this is not the scheme**: go back and choose *signed meter*.\n\nAfter choosing the sensors I show what I read, so you can check they are not swapped.",
         "data": {
-          "export": "Power fed into the grid (export)",
-          "import": "Power drawn from the grid (import)",
-          "production": "Production sensor (optional)"
+          "export": "Select the sensor that measures the power you FEED into the grid (export)",
+          "import": "Select the sensor that measures the power you DRAW from the grid (import)",
+          "production": "Select the PV production sensor (optional)"
         },
         "data_description": {
-          "export": "Power fed into the grid, in W or kW (positive values).",
-          "import": "Power drawn from the grid, in W or kW (positive values).",
-          "production": "Only used to show the estimated house consumption."
+          "export": "One direction only, always positive: the more you give, the higher.",
+          "import": "One direction only, always positive: the more you take, the higher.",
+          "production": "Optional: only used to show how much the house consumes."
+        }
+      },
+      "check": {
+        "title": "Check the readings",
+        "description": "This is what I read **right now** from the sensors you chose:\n\n{readings}\n\n{result}\n\nCompare it with what you see on your installation (for example in the inverter or meter app). If it does not match, answer *no* and you will go back to the scheme choice.",
+        "data": {
+          "ok": "The readings are correct, continue"
+        },
+        "data_description": {
+          "ok": "If you answer no, you go back to choose scheme and sensors."
         }
       },
       "extras": {
-        "title": "Other information (optional)",
-        "description": "None of these fields is required: the more you fill in, the more features you get.",
+        "title": "Optional information",
+        "description": "None of these fields is required: each one enables an extra feature. If unsure, leave them empty and add them later from *Configure*.\n\n- **Sun**: used to stop solar charging at sunset.\n- **Car battery**: needed for **night charging** (how much energy is missing and when to start). Without it there is no night charging.\n- **Remaining production**: if set, solar charging does not start when little production is left today.\n- **Telework calendar**: if the next day has events, night charging is not planned.",
         "data": {
-          "sun": "Sun entity",
-          "car_battery": "Car battery sensor (%)",
-          "remaining_production": "Remaining production forecast today (kWh)",
-          "telework_calendar": "Telework calendar",
-          "config_path": "Advanced YAML file"
+          "sun": "Select the sun entity (usually sun.sun)",
+          "car_battery": "Select the sensor with the car battery charge level (%)",
+          "remaining_production": "Select the sensor with the remaining production forecast for today (kWh)",
+          "telework_calendar": "Select the calendar where you mark telework days",
+          "config_path": "Path of an advanced YAML file (leave empty)"
         },
         "data_description": {
-          "sun": "Used to stop solar charging at sunset. Almost always sun.sun.",
-          "car_battery": "Needed for night charging: it computes the missing energy and when to start. Without it night charging is not planned.",
-          "remaining_production": "If set, solar charging does not start when little production is left today.",
-          "telework_calendar": "If the next day has events in this calendar, night charging is not planned (solar is expected to cover it). Weekdays are chosen in the weekly schedule.",
-          "config_path": "Leave empty: the integration works with defaults. A YAML file is only needed to change the defaults in bulk (see README)."
-        }
-      },
-      "ask_thresholds": {
-        "title": "Operating thresholds",
-        "description": "Thresholds decide when solar charging starts and stops. The defaults come from a real installation and are fine to begin with: you can keep them and tune them later, with dry-run on, from the integration entities.\n\nDo you want to set them now?",
-        "data": {
-          "set_thresholds": "Set thresholds now"
-        }
-      },
-      "thresholds": {
-        "title": "Set the thresholds",
-        "description": "You can change everything later from the integration entities.",
-        "data": {
-          "start_export_w": "Solar start: minimum spare power",
-          "stop_import_w": "Solar stop: maximum grid draw",
-          "boost_export_w": "Current increase: spare power",
-          "stop_delay_min": "Stop timer delay",
-          "base_current_a": "Base solar current",
-          "boost_current_a": "High solar current",
-          "night_min_battery_pct": "Night minimum battery",
-          "night_current_a": "Night charging current",
-          "battery_capacity_kwh": "Car battery capacity",
-          "ready_time": "Default ready time"
-        },
-        "data_description": {
-          "start_export_w": "Spare power (W) required before solar charging starts. Higher = waits for full sun.",
-          "stop_import_w": "Grid draw (W) above which the stop timer starts. Lower = tolerates less grid energy.",
-          "boost_export_w": "Spare power (W) above which the current moves to the high value.",
-          "stop_delay_min": "Minutes the draw must stay above the threshold before stopping: avoids on-off cycles with clouds.",
-          "base_current_a": "Starting and minimum current (A). 6 A is the minimum for most wallboxes.",
-          "boost_current_a": "Current (A) when plenty of power is spare.",
-          "night_min_battery_pct": "Below this level (%) night charging is planned; it stops when reached.",
-          "night_current_a": "Night charging current (A).",
-          "battery_capacity_kwh": "Usable battery capacity: used to compute the night charging duration.",
-          "ready_time": "Time by which the car must be ready in the morning. It can be changed for each weekday from the entities."
+          "sun": "Almost always sun.sun.",
+          "car_battery": "For example the sensor of your car's integration.",
+          "remaining_production": "For example a Forecast.Solar sensor. Optional.",
+          "telework_calendar": "Any event on a day means the car does not need to be ready the next morning.",
+          "config_path": "The integration works with defaults: a YAML file is only needed to change them in bulk (see README)."
         }
       },
       "schedule": {
         "title": "Weekly schedule",
-        "description": "Choose the days of the week when the car must be ready in the morning. Night charging is planned the evening before only for these days, and not if the telework calendar has an event. You can change the days and set a different time for each day from the integration entities.",
+        "description": "Here you choose **the days of the week when the car must be ready in the morning**. Night charging is planned the evening before only for these days, and not if the telework calendar has an event. You can change the days and set a different time for each day from the integration entities.",
         "data": {
-          "days": "Days when the car must be ready"
+          "days": "Select the days when the car must be ready in the morning"
         },
         "data_description": {
           "days": "Usually the days you go to work. On the other days (for example the weekend) there is no night charging: solar is expected to cover it."
         }
+      },
+      "ask_thresholds": {
+        "title": "Operating thresholds",
+        "description": "The **thresholds** decide when solar charging starts and stops (for example how much energy must be spare to start). The defaults come from a real installation and are fine to begin with: you can keep them and tune them later, with dry-run on, from the integration entities.\n\nDo you want to set them now?",
+        "data": {
+          "set_thresholds": "I want to set the thresholds now"
+        }
+      },
+      "thresholds": {
+        "title": "Set the thresholds",
+        "description": "Each item explains what it does. You can change everything later from the integration entities.",
+        "data": {
+          "start_export_w": "Spare energy needed to start solar charging (W)",
+          "stop_import_w": "Energy you accept to draw from the grid before stopping charging (W)",
+          "boost_export_w": "Spare energy above which the charging current is raised (W)",
+          "stop_delay_min": "Minutes to wait before stopping charging",
+          "base_current_a": "Normal solar charging current (A)",
+          "boost_current_a": "Solar charging current when plenty of energy is spare (A)",
+          "night_min_battery_pct": "Minimum battery level to guarantee with night charging (%)",
+          "night_current_a": "Night charging current (A)",
+          "battery_capacity_kwh": "Car battery capacity (kWh)",
+          "ready_time": "Default time by which the car must be ready in the morning"
+        },
+        "data_description": {
+          "start_export_w": "Higher: waits for full sun before starting; lower: starts earlier but may draw grid energy.",
+          "stop_import_w": "If you draw more than this from the grid for too long, charging stops. Lower = tolerates less grid energy.",
+          "boost_export_w": "Above this value charging moves to the higher current.",
+          "stop_delay_min": "Avoids start-stop cycles when a cloud passes: charging stops only if the draw stays high for this whole time.",
+          "base_current_a": "Starting and minimum current. 6 A is the minimum for most wallboxes.",
+          "boost_current_a": "Current when plenty of energy is spare.",
+          "night_min_battery_pct": "Below this level night charging is planned, and it stops when reached.",
+          "night_current_a": "Current used at night.",
+          "battery_capacity_kwh": "Usable battery capacity: used to compute the night charging duration.",
+          "ready_time": "Can be changed for each weekday from the entities."
+        }
       }
     },
     "error": {
-      "cannot_connect": "Cannot reach the wallbox through the Tuya cloud. Check the region and device ID and that the project has the required API services enabled (see README).",
-      "invalid_auth": "Tuya credentials rejected: check the Access ID and Access Secret.",
-      "invalid_config": "The YAML file is missing or invalid (see the log).",
-      "missing_sensor": "A required sensor is missing for this scheme.",
-      "invalid_thresholds": "The thresholds are inconsistent (for example the base current exceeds the high one): see the log."
+      "cannot_connect": "I cannot reach the wallbox through the Tuya cloud. Check region and device ID, and that the Tuya project has the API services enabled (see README).",
+      "invalid_auth": "Tuya rejected the credentials: check Access ID and Access Secret (watch out for spaces copied with the text).",
+      "invalid_config": "The YAML file does not exist or is not valid (see the Home Assistant log).",
+      "missing_sensor": "A required sensor is missing for this measurement scheme.",
+      "invalid_thresholds": "The thresholds are inconsistent (for example the normal current exceeds the high one): see the Home Assistant log."
     },
     "abort": {
       "already_configured": "This wallbox is already configured"
@@ -171,101 +181,111 @@
     "step": {
       "measure": {
         "title": "How does your installation measure energy?",
-        "description": "To know how much solar energy is spare, the integration must understand what your sensors measure. Pick the scheme closest to yours; the README has drawings and examples.\n\n- **Non-directional meter + production**: a production sensor and a meter that only reports *how much* power flows, not the direction (absolute value).\n- **Bidirectional meter on the house line**: a signed meter on the house line; the wallbox is on another line.\n- **Bidirectional meter at the grid connection**: a signed meter at the grid connection; it includes the wallbox.\n- **Production + gross consumption**: a production sensor and a total house consumption sensor.\n- **Two sensors: export and import**: one sensor with the power fed into the grid and one with the power drawn.",
+        "description": "To know **how much solar energy is spare**, I need to know what your sensors measure. Pick the scheme closest to your installation (the README has drawings and examples). The next step asks **only** for the sensors of that scheme.\n\n- **Unsigned meter + production**: you have PV production and a meter that tells *how much* power flows but **not** whether you are drawing or feeding (a single, always positive number).\n- **Signed meter on the house line**: a meter that is positive one way and negative the other, on the house line. The wallbox is on another line.\n- **Signed meter at the grid connection**: same, but installed where the grid arrives: it also measures the wallbox.\n- **Production + total consumption**: a production sensor and a whole-house consumption sensor.\n- **Two sensors: fed-in and drawn power**: one sensor with the power you **give** to the grid and another with the power you **take** from it.",
         "data": {
-          "profile": "Measurement scheme"
+          "profile": "Select the measurement scheme of your installation"
         }
       },
       "sources_net_abs": {
-        "title": "Non-directional meter + production",
-        "description": "Pick the production sensor and the meter sensor. The sign (drawing or feeding) is estimated: it works well, with one limit described in the README. Units (W or kW) are detected. The wallbox must be on a line this meter does not measure.",
+        "title": "Sensors: unsigned meter + production",
+        "description": "Here you set the two sensors of the *unsigned meter + production* scheme. I estimate the sign (whether you are drawing or feeding); it works well, with one limit explained in the README. Units (W or kW) are detected.\n\n**The wallbox must be on a line this meter does not measure.**\n\nThe next step shows what I read, so you can check it is right.",
         "data": {
-          "production": "Solar production sensor",
-          "meter": "Meter sensor (absolute value)"
+          "production": "Select the sensor that measures the power produced by the PV system",
+          "meter": "Select the meter sensor on the house line (unsigned number)"
         },
         "data_description": {
-          "production": "Power produced by the PV system, in W or kW.",
-          "meter": "Power flowing on the house line. It does not need a sign."
+          "production": "The inverter instantaneous power, in W or kW.",
+          "meter": "A number telling how much power flows, even if it does not tell the direction."
         }
       },
       "sources_house_signed": {
-        "title": "Bidirectional meter on the house line",
-        "description": "A signed meter on the house line. The wallbox is on another line and is not included in this measure.",
+        "title": "Sensors: signed meter on the house line",
+        "description": "Here you set the **signed** meter installed on the house line. The wallbox is on another line and its power is **not** included in this measure.\n\nAfter choosing the sensor I show what I read and whether you seem to be drawing or feeding: if it is reversed, go back and tick the sign box.",
         "data": {
-          "meter": "Meter sensor (signed)",
-          "invert_sign": "The meter is positive when feeding the grid",
-          "production": "Production sensor (optional)"
+          "meter": "Select the signed meter sensor on the house line",
+          "invert_sign": "My meter shows positive values when I feed energy into the grid",
+          "production": "Select the PV production sensor (optional)"
         },
         "data_description": {
-          "meter": "By default positive = drawing from the grid, negative = feeding it, in W or kW.",
-          "invert_sign": "Enable it if your meter uses the opposite convention.",
-          "production": "Only used to show the estimated house consumption."
+          "meter": "By default the number is positive when you draw from the grid and negative when you feed it.",
+          "invert_sign": "Tick it if your meter does the opposite: positive when you feed the grid.",
+          "production": "Optional: only used to show how much the house consumes."
         }
       },
       "sources_grid_signed": {
-        "title": "Bidirectional meter at the grid connection",
-        "description": "A signed meter at the grid connection: it includes the wallbox, which the integration compensates for.",
+        "title": "Sensors: signed meter at the grid connection",
+        "description": "Here you set the **signed** meter installed where the grid arrives. Its measure **includes the wallbox**: I compensate for it to know how much energy is spare for the house.\n\nAfter choosing the sensor I show what I read and whether you seem to be drawing or feeding: if it is reversed, go back and tick the sign box.",
         "data": {
-          "meter": "Meter sensor (signed)",
-          "invert_sign": "The meter is positive when feeding the grid",
-          "production": "Production sensor (optional)"
+          "meter": "Select the signed meter sensor at the grid connection",
+          "invert_sign": "My meter shows positive values when I feed energy into the grid",
+          "production": "Select the PV production sensor (optional)"
         },
         "data_description": {
-          "meter": "By default positive = drawing from the grid, negative = feeding it, in W or kW.",
-          "invert_sign": "Enable it if your meter uses the opposite convention.",
-          "production": "Only used to show the estimated house consumption."
+          "meter": "By default the number is positive when you draw from the grid and negative when you feed it.",
+          "invert_sign": "Tick it if your meter does the opposite: positive when you feed the grid.",
+          "production": "Optional: only used to show how much the house consumes."
         }
       },
       "sources_load_gross": {
-        "title": "Production + gross house consumption",
-        "description": "A production sensor and a total house consumption sensor. If the consumption also includes the wallbox, tick the box.",
+        "title": "Sensors: production + total house consumption",
+        "description": "Here you set two sensors: PV **production** and the **total consumption** of the house. The spare energy is the difference.\n\nIf the consumption you measure also includes the wallbox (same panel), tick the box.",
         "data": {
-          "production": "Solar production sensor",
-          "meter": "House consumption sensor",
-          "consumption_includes_wallbox": "Consumption includes the wallbox"
+          "production": "Select the sensor that measures the power produced by the PV system",
+          "meter": "Select the sensor that measures the total house consumption",
+          "consumption_includes_wallbox": "The total consumption also includes the wallbox"
         },
         "data_description": {
-          "production": "Power produced by the PV system, in W or kW.",
-          "meter": "Instantaneous total consumption, in W or kW.",
+          "production": "The inverter instantaneous power, in W or kW.",
+          "meter": "The instantaneous consumption of the whole house, in W or kW.",
           "consumption_includes_wallbox": "Tick it if the wallbox is on the same panel and already counted in this sensor."
         }
       },
       "sources_export_import": {
-        "title": "Two sensors: export and import",
-        "description": "Two separate sensors measured at the grid connection: power fed in and power drawn. They include the wallbox, which the integration compensates for.",
+        "title": "Sensors: fed-in power and drawn power",
+        "description": "Here you set **two different sensors**, both measured where the grid arrives and with **always positive** values:\n\n- **Fed-in (export)**: the power you are **giving** to the grid. High with sun and low consumption, zero when you draw energy.\n- **Drawn (import)**: the power you are **taking** from the grid. High when you consume more than you produce, zero when you feed energy.\n\nIf you have a single sensor going from positive to negative, **this is not the scheme**: go back and choose *signed meter*.\n\nAfter choosing the sensors I show what I read, so you can check they are not swapped.",
         "data": {
-          "export": "Power fed into the grid (export)",
-          "import": "Power drawn from the grid (import)",
-          "production": "Production sensor (optional)"
+          "export": "Select the sensor that measures the power you FEED into the grid (export)",
+          "import": "Select the sensor that measures the power you DRAW from the grid (import)",
+          "production": "Select the PV production sensor (optional)"
         },
         "data_description": {
-          "export": "Power fed into the grid, in W or kW (positive values).",
-          "import": "Power drawn from the grid, in W or kW (positive values).",
-          "production": "Only used to show the estimated house consumption."
+          "export": "One direction only, always positive: the more you give, the higher.",
+          "import": "One direction only, always positive: the more you take, the higher.",
+          "production": "Optional: only used to show how much the house consumes."
+        }
+      },
+      "check": {
+        "title": "Check the readings",
+        "description": "This is what I read **right now** from the sensors you chose:\n\n{readings}\n\n{result}\n\nCompare it with what you see on your installation (for example in the inverter or meter app). If it does not match, answer *no* and you will go back to the scheme choice.",
+        "data": {
+          "ok": "The readings are correct, continue"
+        },
+        "data_description": {
+          "ok": "If you answer no, you go back to choose scheme and sensors."
         }
       },
       "extras": {
-        "title": "Other information (optional)",
-        "description": "None of these fields is required: the more you fill in, the more features you get.",
+        "title": "Optional information",
+        "description": "None of these fields is required: each one enables an extra feature. If unsure, leave them empty and add them later from *Configure*.\n\n- **Sun**: used to stop solar charging at sunset.\n- **Car battery**: needed for **night charging** (how much energy is missing and when to start). Without it there is no night charging.\n- **Remaining production**: if set, solar charging does not start when little production is left today.\n- **Telework calendar**: if the next day has events, night charging is not planned.",
         "data": {
-          "sun": "Sun entity",
-          "car_battery": "Car battery sensor (%)",
-          "remaining_production": "Remaining production forecast today (kWh)",
-          "telework_calendar": "Telework calendar",
-          "config_path": "Advanced YAML file"
+          "sun": "Select the sun entity (usually sun.sun)",
+          "car_battery": "Select the sensor with the car battery charge level (%)",
+          "remaining_production": "Select the sensor with the remaining production forecast for today (kWh)",
+          "telework_calendar": "Select the calendar where you mark telework days",
+          "config_path": "Path of an advanced YAML file (leave empty)"
         },
         "data_description": {
-          "sun": "Used to stop solar charging at sunset. Almost always sun.sun.",
-          "car_battery": "Needed for night charging: it computes the missing energy and when to start. Without it night charging is not planned.",
-          "remaining_production": "If set, solar charging does not start when little production is left today.",
-          "telework_calendar": "If the next day has events in this calendar, night charging is not planned (solar is expected to cover it). Weekdays are chosen in the weekly schedule.",
-          "config_path": "Leave empty: the integration works with defaults. A YAML file is only needed to change the defaults in bulk (see README)."
+          "sun": "Almost always sun.sun.",
+          "car_battery": "For example the sensor of your car's integration.",
+          "remaining_production": "For example a Forecast.Solar sensor. Optional.",
+          "telework_calendar": "Any event on a day means the car does not need to be ready the next morning.",
+          "config_path": "The integration works with defaults: a YAML file is only needed to change them in bulk (see README)."
         }
       }
     },
     "error": {
-      "invalid_config": "The YAML file is missing or invalid (see the log).",
-      "missing_sensor": "A required sensor is missing for this scheme."
+      "invalid_config": "The YAML file does not exist or is not valid (see the Home Assistant log).",
+      "missing_sensor": "A required sensor is missing for this measurement scheme."
     }
   },
   "selector": {
@@ -290,11 +310,11 @@
     },
     "profile": {
       "options": {
-        "net_abs": "Non-directional meter (absolute value) + production",
-        "house_signed": "Bidirectional meter on the house line",
-        "grid_signed": "Bidirectional meter at the grid connection",
-        "load_gross": "Production + gross house consumption",
-        "export_import": "Two separate sensors: export and import"
+        "net_abs": "Unsigned meter (absolute value only) + production",
+        "house_signed": "Signed meter on the house line",
+        "grid_signed": "Signed meter at the grid connection (includes the wallbox)",
+        "load_gross": "Production + total house consumption",
+        "export_import": "Two sensors: fed-in power and drawn power"
       }
     }
   }

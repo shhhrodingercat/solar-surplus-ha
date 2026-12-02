@@ -14,9 +14,6 @@ from .settings import NUMBER_SPECS, NumberSpec
 
 
 class SettingNumber(SolarSurplusEntity, NumberEntity):
-    _attr_mode = NumberMode.BOX
-    _attr_entity_category = EntityCategory.CONFIG
-
     def __init__(self, manager: SolarSurplusManager, spec: NumberSpec) -> None:
         super().__init__(manager, spec.key.replace(".", "_"), spec.name)
         self._spec = spec
@@ -25,6 +22,8 @@ class SettingNumber(SolarSurplusEntity, NumberEntity):
         self._attr_native_step = spec.step
         self._attr_native_unit_of_measurement = spec.unit
         self._attr_icon = spec.icon
+        self._attr_mode = NumberMode.SLIDER if spec.slider else NumberMode.BOX
+        self._attr_entity_category = EntityCategory.CONFIG if spec.config else None
 
     @property
     def native_value(self) -> float:

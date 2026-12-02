@@ -76,65 +76,96 @@ dispositivo**, *Solar Surplus*, con tutte le entità.
 
 ## Configurazione guidata
 
-La procedura ha qualche passo breve; ogni campo ha sotto una descrizione che spiega cosa chiede.
+La procedura ha pochi passi. **Ogni campo ha un'etichetta che dice cosa selezionare e, sotto, una
+spiegazione**; in cima a ogni schermata c'è la descrizione di cosa stai configurando.
+
+1. **Collega la wallbox**: credenziali Tuya (sotto).
+2. **Come misura l'energia il tuo impianto?** Scegli lo schema di misura.
+3. **Sensori dello schema**: solo quelli che servono al tuo schema.
+4. **Controlla le letture**: ti mostro cosa leggo dai sensori scelti e cosa significa.
+5. **Informazioni facoltative**: sole, batteria dell'auto, produzione residua, calendario.
+6. **Programmazione settimanale** (solo se hai indicato la batteria dell'auto).
+7. **Soglie**: ti chiedo se vuoi impostarle ora.
 
 ### 1. Collega la wallbox
 
 | Campo | Cosa inserire |
 |---|---|
-| Regione del progetto Tuya | Il data center scelto alla creazione del progetto. Per l'Italia di solito *Europa*. |
-| Access ID | Nella pagina *Overview* del progetto Tuya si chiama *Access ID* o *Client ID*. |
-| Access Secret | Nella stessa pagina: *Access Secret* o *Client Secret*. Non viene scritto nei log. |
-| ID del dispositivo | L'identificativo della wallbox nell'elenco dei dispositivi collegati al progetto. |
+| Seleziona la regione del tuo progetto Tuya | Il data center scelto alla creazione del progetto. Per l'Italia di solito *Europa*. |
+| Inserisci l'Access ID (Client ID) | Nella pagina *Overview* del progetto Tuya. |
+| Inserisci l'Access Secret (Client Secret) | Nella stessa pagina. Non viene scritto nei log. |
+| Inserisci l'ID del dispositivo | L'identificativo della wallbox nell'elenco dei dispositivi collegati al progetto. |
 
-Premendo Invia, l'integrazione prova a leggere la wallbox: se qualcosa non va, il messaggio d'errore
-dice se sono le credenziali o la raggiungibilità. Se già controlli la wallbox con un altro sistema,
-usa lo stesso progetto Tuya.
+Premendo Invia, l'integrazione prova a leggere la wallbox: se qualcosa non va, il messaggio dice se
+sono le credenziali o la raggiungibilità. Se già controlli la wallbox con un altro sistema, usa lo
+stesso progetto Tuya.
 
-### 2. Come misura la tua energia l'impianto?
+### 2. Come misura l'energia il tuo impianto?
 
 Scegli lo schema più simile al tuo (i disegni sono in [Schemi di misura](#schemi-di-misura)):
 
 | Schema | Quando sceglierlo |
 |---|---|
-| **Contatore non direzionale + produzione** | Hai un sensore di produzione e un contatore che segna solo *quanta* potenza passa, senza segno (valore assoluto). |
-| **Contatore bidirezionale sulla linea di casa** | Un contatore con segno sulla linea della casa; la wallbox è su un'altra linea. |
-| **Contatore bidirezionale al punto di consegna** | Un contatore con segno all'allaccio alla rete: misura anche la wallbox. |
-| **Produzione + consumo lordo** | Un sensore con la produzione e uno con il consumo totale della casa. |
-| **Due sensori: export e import** | Un sensore con la potenza immessa in rete e uno con quella prelevata. |
+| **Contatore senza segno + produzione** | Hai la produzione e un contatore che dice *quanta* potenza passa ma non il verso (un numero sempre positivo). |
+| **Contatore con segno sulla linea di casa** | Un contatore positivo in un verso e negativo nell'altro, sulla linea della casa; la wallbox è su un'altra linea. |
+| **Contatore con segno all'allaccio** | Come sopra, installato dove arriva la rete: misura anche la wallbox. |
+| **Produzione + consumo totale** | Un sensore con la produzione e uno con il consumo di tutta la casa. |
+| **Due sensori: potenza immessa e potenza prelevata** | Un sensore con la potenza che **dai** alla rete e uno con quella che **prendi**, entrambi sempre positivi. |
 
-### 3. I sensori dello schema
+### 3. Sensori dello schema
 
-Il passo successivo chiede solo i sensori dello schema scelto, con la spiegazione di ciascuno. Le unità
-(W o kW) si riconoscono dal sensore. Per i contatori con segno c'è la casella *Il contatore segna
-positivo quando immetto*: spuntala se vedi valori positivi mentre stai esportando.
+Il passo chiede solo i sensori dello schema scelto, con etichette come *«Seleziona il sensore che
+misura la potenza che IMMETTI in rete (export)»* e una spiegazione sotto ogni campo. Le unità (W o kW)
+si riconoscono dal sensore. Per i contatori con segno c'è la casella *«Il mio contatore segna valori
+positivi quando immetto energia in rete»*.
 
-### 4. Altre informazioni (facoltative)
+### 4. Controlla le letture
+
+Subito dopo, l'integrazione **legge i sensori che hai scelto e te lo dice a parole**, per esempio:
+
+> - Potenza immessa in rete (export): **0 W** (`sensor.export_rete`)
+> - Potenza prelevata dalla rete (import): **350 W** (`sensor.prelievo_rete`)
+>
+> In questo momento stai **prelevando circa 350 W dalla rete**.
+
+Confronta con quello che vedi sull'impianto (app dell'inverter o del contatore). Se non torna, rispondi
+*no*: torni alla scelta dello schema (tipico errore: export e import scambiati, o convenzione dei segni
+al contrario). Se un sensore non è leggibile, il passo lo segnala.
+
+### 5. Informazioni facoltative
+
+Nessun campo è obbligatorio; ognuno abilita una funzione in più.
 
 | Campo | A cosa serve |
 |---|---|
-| Entità del sole | Ferma la ricarica solare al tramonto. Quasi sempre è `sun.sun`. |
-| Batteria dell'auto (%) | Serve per la ricarica notturna: calcola quanta energia manca e quando partire. Senza, la ricarica notturna non viene pianificata. |
-| Produzione residua di oggi (kWh) | Se indicata, la ricarica solare non parte quando oggi resta poca produzione. |
-| Calendario del telelavoro | Se il giorno dopo ci sono eventi, non si pianifica la ricarica notturna. |
+| Entità del sole (di solito `sun.sun`) | Ferma la ricarica solare al tramonto. |
+| Sensore con il livello di carica della batteria dell'auto (%) | Serve per la ricarica notturna: calcola quanta energia manca e quando partire. Senza, la ricarica notturna non viene pianificata. |
+| Produzione residua prevista per oggi (kWh) | Se indicata, la ricarica solare non parte quando oggi resta poca produzione. |
+| Calendario in cui segni i giorni di telelavoro | Se il giorno dopo ci sono eventi, non si pianifica la ricarica notturna. |
 | File YAML avanzato | **Lascia vuoto.** Vedi [File YAML facoltativo](#file-yaml-facoltativo). |
 
-### 5. Programmazione settimanale
+### 6. Programmazione settimanale
 
-Compare solo se hai indicato la batteria dell'auto (senza, la ricarica notturna non c'è). Scegli i
-**giorni in cui ti serve l'auto pronta al mattino**: di default da lunedì a venerdì. La sera prima
-viene pianificata la ricarica notturna solo per questi giorni; negli altri (ad esempio il weekend)
-conti sul solare. L'ora in cui l'auto deve essere pronta, e un'ora diversa per ogni giorno, si
-impostano dalle entità: vedi [Programmazione settimanale](#programmazione-settimanale).
+Compare solo se hai indicato la batteria dell'auto. Scegli i **giorni in cui ti serve l'auto pronta al
+mattino**: di default da lunedì a venerdì. La sera prima viene pianificata la ricarica notturna solo per
+questi giorni; negli altri (ad esempio il weekend) conti sul solare. L'ora, e un'ora diversa per ogni
+giorno, si impostano dalle entità: vedi [Programmazione settimanale](#programmazione-settimanale).
 
-### 6. Soglie
+### 7. Soglie
 
 L'ultimo passo chiede se vuoi **impostare subito le soglie**. Se rispondi di no, valgono i valori
-predefiniti (presi da un impianto reale) e li regoli dopo, con calma, dalle entità. Se rispondi di
-sì, trovi i campi con la spiegazione di ognuno; i significati sono in [Le soglie spiegate](#le-soglie-spiegate).
+predefiniti (presi da un impianto reale) e li regoli dopo, con calma, dalle entità. Se rispondi di sì,
+ogni campo ha una domanda in chiaro, ad esempio *«Energia che deve avanzare per far partire la
+ricarica solare (W)»*, con la spiegazione di cosa cambia alzandola o abbassandola; i significati sono in
+[Le soglie spiegate](#le-soglie-spiegate).
 
-Dopo il salvataggio, l'integrazione parte in **dry-run**. Per cambiare schema o sensori più avanti:
-*Dispositivi e servizi → Solar Surplus → Configura*.
+Dopo il salvataggio, l'integrazione parte in **dry-run**. Per cambiare schema, sensori o informazioni
+facoltative più avanti: *Dispositivi e servizi → Solar Surplus → Configura* (ripete i passi 2-5).
+
+> **Se nel form vedi i nomi tecnici dei campi** (come `telework_calendar`) invece delle etichette in
+> chiaro, Home Assistant sta usando traduzioni vecchie in cache. Riavvia **completamente** Home
+> Assistant (non basta ricaricare l'integrazione), aggiorna la pagina con Ctrl+F5 e controlla che in
+> `custom_components/solar_surplus/translations/` ci siano `it.json` ed `en.json`.
 
 ## Schemi di misura
 
@@ -203,9 +234,10 @@ Comprendono la wallbox, che viene compensata.
 
 Il controllore valuta ogni minuto (e dopo ogni lettura della wallbox) nell'ordine seguente.
 
-1. **Gestione disabilitata** (interruttore *Gestione abilitata* spento): ferma la sessione e basta.
-   Il modo manuale non viene toccato.
-2. **Modo manuale**: nessun automatismo. Parte a corrente fissa e si ferma solo quando esci.
+1. **Modo di controllo «Spento»**: ferma la sessione e la gestione automatica resta in pausa finché non
+   scegli «Automatico». Se l'auto parte da sola mentre è spento, la ricarica viene fermata.
+2. **Modo di controllo «Manuale»**: nessun automatismo. Parte alla corrente manuale e si ferma solo
+   quando cambi modo.
 3. **Auto scollegata**: ferma la sessione.
 4. **A riposo (idle)**:
    - se l'auto è collegata, non sta caricando, il sole è sopra l'orizzonte e l'**export supera la
@@ -306,8 +338,9 @@ adottata come solare. I comandi sono sempre registrati come `[ESEGUITO]`. Per to
 riaccendi il dry-run. La guida di passaggio da un sistema precedente è in
 [docs/CUTOVER.md](docs/CUTOVER.md).
 
-Il **primo test dei comandi** fallo guardando l'auto: usa il *Modo di controllo → Manuale* con la
-corrente manuale e verifica che parta e si fermi.
+Il **primo test dei comandi** fallo guardando l'auto, con il dry-run spento: imposta la *Corrente
+manuale*, premi *Avvia ricarica* e verifica che parta (può servire un paio di minuti: la wallbox si
+riavvia prima di partire), poi premi *Ferma ricarica*.
 
 ## Entità
 
@@ -329,9 +362,19 @@ Tutte appartengono al dispositivo *Solar Surplus*.
 **Sensori binari:** Auto collegata, In carica, Timer di stop attivo, Domani telelavoro,
 Decisione allineata alla wallbox, Problema (con il dettaglio negli attributi).
 
-**Controlli:** Dry-run, Gestione abilitata, Salta la notte di stasera, Modo di controllo
-(Automatico/Manuale), Riavvio prima dell'avvio, i pulsanti *Riavvia wallbox* e *Ripristina
-impostazioni da YAML*, gli interruttori e gli orari della [programmazione
+**Comandi manuali** (tra i controlli principali del dispositivo):
+
+| Entità | Cosa fa |
+|---|---|
+| *Modo di controllo* | **Automatico**: decide il sistema. **Manuale**: ricarica alla corrente manuale finché non cambi modo. **Spento**: ferma la ricarica e sospende la gestione automatica. |
+| *Corrente manuale* (cursore, 6-16 A) | Corrente del modo manuale. Se sei già in manuale e muovi il cursore, la corrente cambia subito. |
+| *Avvia ricarica* (pulsante) | Scorciatoia: passa a *Manuale* e avvia la ricarica alla corrente manuale. |
+| *Ferma ricarica* (pulsante) | Scorciatoia: ferma la ricarica e passa a *Spento*. Per ripartire in automatico scegli *Automatico*. |
+
+In dry-run questi comandi vengono solo registrati (`[DRY-RUN]`), senza toccare la wallbox.
+
+**Altri controlli:** Dry-run, Salta la notte di stasera, Riavvio prima dell'avvio, i pulsanti *Riavvia
+wallbox* e *Ripristina impostazioni da YAML*, gli interruttori e gli orari della [programmazione
 settimanale](#programmazione-settimanale) e tutte le soglie della tabella.
 
 Le soglie, l'orario e gli interruttori di configurazione sono nella sezione *Configurazione* della
@@ -345,7 +388,8 @@ pagina del dispositivo e sono **persistenti**.
 2. Apri la dashboard, menu in alto a destra → **Modifica** → menu → **Editor di configurazione grezzo**.
 3. Incolla il contenuto del file e salva.
 
-Le schede sono *Stato* (controlli, valori in tempo reale, grafico, ultime decisioni, registro),
+Le schede sono *Stato* (controlli e comandi manuali, valori in tempo reale, grafico, ultime decisioni,
+registro),
 *Soglie*, *Settimana* (giorni e orari della ricarica notturna) e *Diagnostica*.
 
 ## Eventi e notifiche
@@ -439,8 +483,8 @@ la batteria è già sopra il livello minimo, o *Salta la notte di stasera* è ac
 **Il sensore *Problema* è acceso.** L'attributo *dettaglio* dice quali sorgenti mancano (produzione,
 contatore, sole, wallbox). Controlla che i sensori scelti esistano e non siano `unavailable`.
 
-**La ricarica non parte.** Guarda l'ultima decisione e, in ordine: dry-run acceso? Gestione abilitata? Auto
-collegata e non già in carica? Sole sopra l'orizzonte? Surplus lordo e export sopra la soglia di
+**La ricarica non parte.** Guarda l'ultima decisione e, in ordine: dry-run acceso? *Modo di controllo*
+su Automatico (non su Spento)? Auto collegata e non già in carica? Sole sopra l'orizzonte? Surplus lordo e export sopra la soglia di
 avvio (*Avvio solare*)? Per un avvio mancato vedi anche `start_failed` nel registro.
 
 **Parte e si ferma di continuo.** Aumenta *Ritardo timer di stop* o *Pausa dopo uno stop*, o alza *Avvio

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 import yaml
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from custom_components.solar_surplus.core import DAYS, Mode
@@ -30,6 +31,12 @@ def dashboard_entities() -> set[str]:
 
     walk(yaml.safe_load((EXAMPLES / "dashboard.yaml").read_text()))
     return found
+
+
+def monday_evening(hass):
+    """Lunedì 23/11/2026 alle 21:00 nel fuso di Home Assistant (test notte deterministici)."""
+    tz = dt_util.get_time_zone(hass.config.time_zone)
+    return datetime(2026, 11, 23, 21, 0, tzinfo=tz)
 
 
 def manager_of(entry):
@@ -136,14 +143,15 @@ async def test_session_survives_a_reload(hass, integration):
 
 async def test_night_plan_and_start(hass, integration):
     mgr = manager_of(integration)
-    for day in DAYS:  # il test non deve dipendere dal giorno della settimana in cui gira
+    mgr._now = lambda: monday_evening(hass)
+    for day in DAYS:
         await mgr.async_set_day_enabled(day, True)
     await call(hass, "switch", "turn_off", "switch.solar_surplus_dry_run")
     # arriva sera: si ferma la sessione solare e si pianifica la notte
     set_sources(hass, production="0", meter="0.1", sun="below_horizon", battery="30")
     await mgr.async_evaluate()
     FakeDriver.calls.clear()
-    await mgr._night_plan(dt_util.now())
+    await mgr._night_plan(mgr._now())
     assert mgr.night_plan_start is not None
     assert hass.states.get("sensor.solar_surplus_prossimo_avvio_notte").state != "unknown"
     await mgr._night_start(dt_util.utcnow())
@@ -167,8 +175,9 @@ async def test_telework_flag_from_calendar(hass, integration):
 
 async def test_night_skipped_when_telework(hass, integration):
     mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
     mgr.telework_tomorrow = True
-    await mgr._night_plan(dt_util.now())
+    await mgr._night_plan(mgr._now())
     assert mgr.night_plan_start is None
     assert "night_not_needed" in [e["code"] for e in mgr.log]
 
@@ -289,9 +298,10 @@ async def test_reset_restores_the_schedule(hass, integration):
 
 async def test_unscheduled_tomorrow_means_no_night_charging(hass, integration):
     mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
     for day in DAYS:
         await mgr.async_set_day_enabled(day, False)
-    await mgr._night_plan(dt_util.now())
+    await mgr._night_plan(mgr._now())
     assert mgr.night_plan_start is None
     assert "non è un giorno in programma" in mgr.log[0]["message"]
     assert hass.states.get("sensor.solar_surplus_prossima_auto_pronta").state == "unknown"
@@ -299,8 +309,64 @@ async def test_unscheduled_tomorrow_means_no_night_charging(hass, integration):
 
 async def test_next_ready_sensor_follows_the_schedule(hass, integration):
     mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
     for day in DAYS:
         await mgr.async_set_day_enabled(day, True)
         await mgr.async_set_day_time(day, "06:00")
     assert mgr.next_ready_time is not None and mgr.next_ready_time.strftime("%H:%M") == "06:00"
     assert hass.states.get("sensor.solar_surplus_prossima_auto_pronta").state != "unknown"
+
+
+async def test_manual_commands_are_visible_and_complete(hass, integration):
+    registry = er.async_get(hass)
+    select = hass.states.get("select.solar_surplus_modo_di_controllo")
+    assert select.attributes["options"] == ["Automatico", "Manuale", "Spento"]
+    assert select.state == "Automatico"
+    slider = hass.states.get("number.solar_surplus_corrente_manuale")
+    assert slider.attributes["mode"] == "slider"
+    assert slider.attributes["min"] == 6 and slider.attributes["max"] == 16
+    for entity_id in (
+        "select.solar_surplus_modo_di_controllo",
+        "number.solar_surplus_corrente_manuale",
+        "button.solar_surplus_avvia_ricarica",
+        "button.solar_surplus_ferma_ricarica",
+    ):
+        assert registry.async_get(entity_id).entity_category is None  # tra i controlli principali
+
+
+async def test_start_and_stop_buttons(hass, integration):
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_dry_run")
+    FakeDriver.calls.clear()
+    await call(hass, "number", "set_value", "number.solar_surplus_corrente_manuale", value=13)
+    await call(hass, "button", "press", "button.solar_surplus_avvia_ricarica")
+    assert ("start", 13) in FakeDriver.calls
+    assert hass.states.get("select.solar_surplus_modo_di_controllo").state == "Manuale"
+    assert hass.states.get("sensor.solar_surplus_modalita_attiva").state == "manual"
+    await call(hass, "number", "set_value", "number.solar_surplus_corrente_manuale", value=8)
+    assert ("set_current", 8) in FakeDriver.calls  # il cursore agisce subito
+    await call(hass, "button", "press", "button.solar_surplus_ferma_ricarica")
+    assert ("stop",) in FakeDriver.calls
+    assert hass.states.get("select.solar_surplus_modo_di_controllo").state == "Spento"
+    assert hass.states.get("sensor.solar_surplus_modalita_attiva").state == "idle"
+
+
+async def test_off_mode_keeps_the_automation_paused_until_automatic(hass, integration):
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_dry_run")
+    await call(hass, "select", "select_option", "select.solar_surplus_modo_di_controllo",
+               option="Spento")  # fmt: skip
+    FakeDriver.calls.clear()
+    await manager_of(integration).async_evaluate()  # c'è surplus, ma è spento
+    assert FakeDriver.calls == []
+    assert hass.states.get("sensor.solar_surplus_modalita_attiva").state == "idle"
+    await call(hass, "select", "select_option", "select.solar_surplus_modo_di_controllo",
+               option="Automatico")  # fmt: skip
+    assert ("start", 6) in FakeDriver.calls
+
+
+async def test_start_button_in_dry_run_only_logs(hass, integration):
+    await call(hass, "button", "press", "button.solar_surplus_avvia_ricarica")
+    assert FakeDriver.calls == []
+    assert "[DRY-RUN]" in hass.states.get("sensor.solar_surplus_ultima_decisione").state or (
+        "Modo di controllo" in hass.states.get("sensor.solar_surplus_ultima_decisione").state
+    )
+    assert hass.states.get("select.solar_surplus_modo_di_controllo").state == "Manuale"

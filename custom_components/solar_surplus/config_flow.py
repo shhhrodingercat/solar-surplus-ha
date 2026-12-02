@@ -45,6 +45,7 @@ from .const import (
 from .core import DAYS, WallboxConfig, load_config
 from .core.config import DEFAULT_WORK_DAYS
 from .drivers import DRIVERS, CannotConnect, InvalidAuth
+from .readings import describe_readings
 from .yaml_config import REQUIRED_SOURCES, ConfigError, build_sources, load_yaml_config
 
 _LOGGER = logging.getLogger(__name__)
@@ -156,7 +157,7 @@ class MeasureStepsMixin:
                 errors["base"] = "missing_sensor"
             else:
                 self._data.update(user_input)
-                return await self.async_step_extras()
+                return await self.async_step_check()
 
         current = {**self._data, **(user_input or {})}
         fields: dict[Any, Any] = {}
@@ -199,6 +200,21 @@ class MeasureStepsMixin:
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         return await self._sources_step("export_import", user_input)
+
+    # ---------------------------------------------------------------- verifica delle letture
+
+    async def async_step_check(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            if user_input["ok"]:
+                return await self.async_step_extras()
+            return await self.async_step_measure()
+        sources = build_sources(self._clean(self._data))
+        placeholders = describe_readings(self.hass, sources, self.hass.config.language)
+        return self.async_show_form(  # type: ignore[attr-defined]
+            step_id="check",
+            data_schema=vol.Schema({vol.Required("ok", default=True): BooleanSelector()}),
+            description_placeholders=placeholders,
+        )
 
     # ---------------------------------------------------------------- extra e file YAML
 

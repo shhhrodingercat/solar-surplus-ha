@@ -12,11 +12,15 @@ views:
         title: Controllo
         entities:
           - switch.solar_surplus_dry_run
-          - switch.solar_surplus_gestione_abilitata
+          - binary_sensor.solar_surplus_problema
+      - type: entities
+        title: Comandi manuali
+        entities:
           - select.solar_surplus_modo_di_controllo
           - number.solar_surplus_corrente_manuale
+          - button.solar_surplus_avvia_ricarica
+          - button.solar_surplus_ferma_ricarica
           - switch.solar_surplus_salta_la_notte_di_stasera
-          - binary_sensor.solar_surplus_problema
       - type: glance
         title: Adesso
         show_name: true
