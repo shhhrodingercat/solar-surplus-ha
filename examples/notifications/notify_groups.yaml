@@ -1,0 +1,11 @@
+# Gruppi di notifica: aggiungi in configuration.yaml (o in un file incluso).
+# Cambia il nome del servizio con il tuo telefono: vedi Strumenti per sviluppatori > Azioni > "notify.mobile_app_".
+notify:
+  - name: admin
+    platform: group
+    services:
+      - service: mobile_app_fairphone_6
+  - name: user
+    platform: group
+    services:
+      - service: mobile_app_fairphone_6

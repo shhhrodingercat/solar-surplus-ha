@@ -206,3 +206,40 @@ def test_off_mode_stops_charging_started_elsewhere_but_not_every_minute(t0):
     assert kinds(d) == [CommandKind.STOP] and d.logs[0].code == "disabled"
     assert not c.evaluate(make_inputs(t0 + timedelta(minutes=1), **busy)).commands
     assert kinds(c.evaluate(make_inputs(t0 + timedelta(minutes=6), **busy))) == [CommandKind.STOP]
+
+
+# ---------------------------------------------------------------- spiegazione dell'avvio
+def status(c, inp):
+    from solar_core import estimate
+
+    est = estimate(inp.production_w, inp.meter_w, inp.wallbox_w, c.cfg.estimator)
+    return c.start_status(inp, est)
+
+
+def test_start_status_explains_why_it_does_not_start(t0):
+    c = Controller(load_config())
+    assert status(c, make_inputs(t0))[0] == "ready"
+    cat, msg = status(c, make_inputs(t0, meter_w=250))  # export 250 W < 300 W
+    assert cat == "export_low" and "250 W" in msg and "300 W" in msg
+    assert status(c, make_inputs(t0, wallbox_connected=False))[0] == "not_connected"
+    assert status(c, make_inputs(t0, wallbox_charging=True))[0] == "charging"
+    assert status(c, make_inputs(t0, sun_up=False))[0] == "night"
+    assert status(c, make_inputs(t0, enabled=False))[0] == "off"
+
+
+def test_start_status_for_forecast_and_pause(t0):
+    c = Controller(
+        load_config({"solar": {"min_remaining_production_kwh": 1.0, "min_idle_after_stop_min": 30}})
+    )
+    cat, msg = status(c, make_inputs(t0, remaining_production_kwh=0.4))
+    assert cat == "low_forecast" and "0.4 kWh" in msg
+    c.evaluate(make_inputs(t0))
+    c.evaluate(make_inputs(t0 + timedelta(minutes=1), sun_up=False))
+    cat, msg = status(c, make_inputs(t0 + timedelta(minutes=10)))
+    assert cat == "pause" and "21 min" in msg
+
+
+def test_decision_carries_the_start_status_after_the_run(t0):
+    c = Controller(load_config())
+    d = c.evaluate(make_inputs(t0))
+    assert d.mode is Mode.SOLAR and d.start_status[0] == "active"

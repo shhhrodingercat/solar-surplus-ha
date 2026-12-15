@@ -370,3 +370,49 @@ async def test_start_button_in_dry_run_only_logs(hass, integration):
         "Modo di controllo" in hass.states.get("sensor.solar_surplus_ultima_decisione").state
     )
     assert hass.states.get("select.solar_surplus_modo_di_controllo").state == "Manuale"
+
+
+async def test_offline_inverter_at_night_is_not_a_problem(hass, integration):
+    mgr = manager_of(integration)
+    hass.states.async_set("sensor.micro_inverter_power", "unavailable")
+    hass.states.async_set("sun.sun", "below_horizon")
+    await mgr.async_evaluate()
+    assert hass.states.get("binary_sensor.solar_surplus_problema").state == "off"
+    assert float(hass.states.get("sensor.solar_surplus_surplus_lordo").state) == 0
+    # di giorno invece lo stesso sensore è un problema vero
+    hass.states.async_set("sun.sun", "above_horizon")
+    await mgr.async_evaluate()
+    problem = hass.states.get("binary_sensor.solar_surplus_problema")
+    assert problem.state == "on" and "produzione" in problem.attributes["dettaglio"]
+
+
+async def test_night_charging_still_starts_with_the_inverter_offline(hass, integration):
+    mgr = manager_of(integration)
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_dry_run")
+    set_sources(hass, production="0", meter="0.1", sun="below_horizon", battery="30")
+    await mgr.async_evaluate()
+    hass.states.async_set("sensor.micro_inverter_power", "unavailable")
+    FakeDriver.calls.clear()
+    await mgr._night_start(dt_util.utcnow())
+    assert mgr.controller.mode is Mode.NIGHT and ("start", 10) in FakeDriver.calls
+
+
+async def test_start_status_sensor_and_log_explain_a_missing_start(hass, integration):
+    mgr = manager_of(integration)
+    mgr.controller.restore(Mode.IDLE, None, None)  # la fixture parte già con una sessione virtuale
+    set_sources(hass, production="400", meter="0.25")  # export reale 250 W < 300 W
+    await mgr.async_evaluate()
+    sensor = hass.states.get("sensor.solar_surplus_stato_avvio_solare")
+    assert "250 W" in sensor.state and sensor.attributes["categoria"] == "export_low"
+    assert hass.states.get("sensor.solar_surplus_modalita_attiva").state == "idle"
+    assert "solar_waiting" in [e["code"] for e in mgr.log]
+    waiting = [e for e in mgr.log if e["code"] == "solar_waiting"]
+    await mgr.async_evaluate()  # stessa categoria: niente righe di registro in più
+    assert [e for e in mgr.log if e["code"] == "solar_waiting"] == waiting
+    set_sources(hass, production="1400", meter="0.9")
+    await mgr.async_evaluate()
+    assert hass.states.get("sensor.solar_surplus_modalita_attiva").state == "solar"
+    assert (
+        hass.states.get("sensor.solar_surplus_stato_avvio_solare").attributes["categoria"]
+        == "active"
+    )

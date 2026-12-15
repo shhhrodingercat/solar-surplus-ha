@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0
+
+- Esempi di notifica: script unico `script.notifica` (gruppi `admin`/`user`, solo Android), gruppi di notifica e automazioni di smistamento degli eventi, con test.
+
+## 0.5.1
+
+- **Corretto**: con il microinverter «non disponibile» (di notte) l'integrazione non decideva nulla e
+  la ricarica notturna sarebbe stata saltata. Ora, con il sole sotto l'orizzonte, la produzione non
+  disponibile vale 0 W. Di giorno resta un problema segnalato.
+- Nuovo sensore **Stato avvio solare**: spiega in una frase perché la ricarica solare parte o non parte
+  (export sotto soglia, auto non collegata, già in carica, pausa...). Quando il motivo cambia, la frase
+  compare anche nel registro (`solar_waiting`).
+- README: spiegazione di perché le soglie vanno riportate al surplus reale rispetto ai vecchi template.
+
 ## 0.5.0
 
 - **Config flow in linguaggio chiaro**: ogni campo ha un'etichetta che dice cosa selezionare

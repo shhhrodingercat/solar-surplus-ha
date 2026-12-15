@@ -1,0 +1,42 @@
+# Automazione di esempio: smista gli eventi di Solar Surplus verso lo script "notifica".
+# Problemi -> admin sempre (anche in dry-run). Eventi normali -> user, solo se non è dry-run.
+- alias: "[Solar Surplus] Notifiche degli eventi"
+  mode: queued
+  triggers:
+    - trigger: event
+      event_type: solar_surplus_event
+  variables:
+    code: "{{ trigger.event.data.code }}"
+    problemi: [cloud_unreachable, source_unavailable, start_failed, command_failed, unauthorized_charge]
+    normali: [solar_started, stop_timer, sunset, night_started, night_done, night_skipped]
+  actions:
+    - choose:
+        - alias: Ripristino cloud sostituisce l'avviso di blocco
+          conditions: "{{ code == 'cloud_restored' }}"
+          sequence:
+            - action: script.notifica
+              data:
+                target: admin
+                title: Wallbox
+                message: "{{ trigger.event.data.message }}"
+                tag: solar_surplus_cloud
+        - alias: Problemi
+          conditions: "{{ code in problemi }}"
+          sequence:
+            - action: script.notifica
+              data:
+                target: admin
+                title: "Solar Surplus: problema"
+                message: "{{ trigger.event.data.message }}"
+                tag: "solar_surplus_{{ code }}"
+                importance: high
+                priority: high
+        - alias: Eventi normali (non in dry-run)
+          conditions: "{{ code in normali and not trigger.event.data.dry_run }}"
+          sequence:
+            - action: script.notifica
+              data:
+                target: user
+                title: Ricarica auto
+                message: "{{ trigger.event.data.message }}"
+                tag: "solar_surplus_{{ code }}"

@@ -21,6 +21,8 @@ class Decision:
     commands: list[Command] = field(default_factory=list)
     logs: list[LogEntry] = field(default_factory=list)
     estimate: Estimate | None = None
+    start_status: tuple[str, str] | None = None
+    """(categoria, spiegazione) dell'avvio solare, valutata dopo la decisione."""
 
 
 class Controller:
@@ -108,6 +110,7 @@ class Controller:
         d.estimate = est
         self._run(inp, est, d)
         d.mode = self.mode
+        d.start_status = self.start_status(inp, est)
         return d
 
     def _run(self, inp: Inputs, est: Estimate, d: Decision) -> None:
@@ -179,22 +182,50 @@ class Controller:
     # ------------------------------------------------------------------ solare
 
     def _can_start_solar(self, inp: Inputs, est: Estimate) -> bool:
+        return self.start_status(inp, est)[0] == "ready"
+
+    def start_status(self, inp: Inputs, est: Estimate) -> tuple[str, str]:
+        """Perché la ricarica solare parte o non parte, in una categoria e una frase.
+
+        Categorie: active, off, not_connected, charging, night, low_forecast, pause,
+        export_low, ready.
+        """
         s = self.cfg.solar
-        if not inp.wallbox_connected or inp.wallbox_charging or not inp.sun_up:
-            return False
+        if self.mode is not Mode.IDLE:
+            return "active", f"Modalità {self.mode.value} in corso"
+        if not inp.enabled:
+            return "off", "Gestione spenta: la ricarica solare non parte"
+        if not inp.wallbox_connected:
+            return "not_connected", "Auto non collegata"
+        if inp.wallbox_charging:
+            return "charging", "La wallbox sta già caricando"
+        if not inp.sun_up:
+            return "night", "Il sole è sotto l'orizzonte"
         if (
             s.min_remaining_production_kwh is not None
             and inp.remaining_production_kwh is not None
             and inp.remaining_production_kwh <= s.min_remaining_production_kwh
         ):
-            return False
-        if (
-            self.last_stop is not None
-            and s.min_idle_after_stop_min > 0
-            and inp.now - self.last_stop < timedelta(minutes=s.min_idle_after_stop_min)
-        ):
-            return False
-        return est.export_w > s.start_export_w
+            return (
+                "low_forecast",
+                f"Produzione residua prevista {inp.remaining_production_kwh:.1f} kWh: "
+                f"servono più di {s.min_remaining_production_kwh:.1f} kWh",
+            )
+        if self.last_stop is not None and s.min_idle_after_stop_min > 0:
+            left = timedelta(minutes=s.min_idle_after_stop_min) - (inp.now - self.last_stop)
+            if left > timedelta(0):
+                return (
+                    "pause",
+                    f"In pausa dopo uno stop (ancora {left.total_seconds() / 60:.0f} min)",
+                )
+        if est.export_w <= s.start_export_w:
+            return (
+                "export_low",
+                f"In attesa: export {est.export_w:.0f} W, servono più di {s.start_export_w:.0f} W "
+                f"(surplus lordo {est.gross_surplus_w:.0f} W, consumo casa stimato "
+                f"{est.house_load_w:.0f} W)",
+            )
+        return "ready", "Condizioni soddisfatte: parte alla prossima valutazione"
 
     def _manage_solar(self, inp: Inputs, est: Estimate, d: Decision) -> None:
         s = self.cfg.solar

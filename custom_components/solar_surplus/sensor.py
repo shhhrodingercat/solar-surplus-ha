@@ -187,6 +187,23 @@ class LastDecisionSensor(SolarSurplusEntity, SensorEntity):
         return {"log": list(self.manager.log)[:20]}
 
 
+class StartStatusSensor(SolarSurplusEntity, SensorEntity):
+    _attr_icon = "mdi:help-circle-outline"
+
+    def __init__(self, manager: SolarSurplusManager) -> None:
+        super().__init__(manager, "start_status", "Stato avvio solare")
+
+    @property
+    def native_value(self) -> str | None:
+        status = self.manager.start_status
+        return status[1][:255] if status else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        status = self.manager.start_status
+        return {"categoria": status[0] if status else None}
+
+
 class TimestampSensor(SolarSurplusEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
@@ -235,6 +252,7 @@ async def async_setup_entry(
     entities += [
         ModeSensor(manager),
         LastDecisionSensor(manager),
+        StartStatusSensor(manager),
         TimestampSensor(
             manager,
             "stop_deadline",

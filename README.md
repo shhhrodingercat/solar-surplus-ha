@@ -268,6 +268,10 @@ Un avvio già passato diventa «adesso». L'interruttore *Salta la notte di stas
 riazzera da solo dopo la pianificazione). Il motivo di una notte non pianificata (giorno non in
 programma, telelavoro, batteria sufficiente) compare nel registro con il codice `night_not_needed`.
 
+**Microinverter spento di notte.** Molti inverter risultano «non disponibili» quando non c'è sole: se il
+sole è sotto l'orizzonte, la produzione non disponibile vale 0 W e non è un problema (la ricarica
+notturna funziona comunque). Di giorno, invece, un sensore non disponibile resta un problema.
+
 **Robustezza.** Se una sorgente non è disponibile o il cloud Tuya non risponde, l'integrazione non
 decide alla cieca: segnala il problema (*Problema* acceso) e aspetta. Un avvio non riuscito viene
 rilevato e il controllore torna a riposo. Se Home Assistant si riavvia durante una sessione, lo stato
@@ -312,6 +316,24 @@ pianifica anche se il giorno è in programma. Si guarda al massimo il giorno dop
 pianificazione si rifà ogni sera con la batteria aggiornata. Per riportare la programmazione ai valori
 del YAML (o a quelli predefiniti) usa *Ripristina impostazioni da YAML*.
 
+**Perché può partire più tardi (o meno spesso) dei vecchi script.** Le soglie di Solar Surplus si
+confrontano con il **surplus reale**. I vecchi template `export_rete` e `prelievo_rete`, con un
+contatore senza segno, non misuravano il surplus ma un numero diverso (di giorno, vicino al consumo
+della casa), quindi i valori «che funzionavano» erano tarati su quel numero. Sui dati reali di un
+impianto, i vecchi script partivano con un surplus vero di circa 170 W (il loro segnale diceva 530 W),
+mentre la soglia predefinita di 300 W aspetta di averne di più: con poco sole (inverno, mattina) la
+differenza si vede. Non è un malfunzionamento: va riportata la soglia al surplus reale a cui vuoi
+partire. Come:
+
+1. guarda *Stato avvio solare*, *Surplus lordo* e *Export al punto di consegna* nel momento in cui il
+   vecchio sistema è partito;
+2. abbassa *Avvio solare (export)* (per esempio a 150 W) e osserva qualche giorno in dry-run;
+3. oppure prova le soglie sui dati storici con il [replay](#replay-tarare-le-soglie-sui-dati-storici),
+   senza aspettare il sole.
+
+Attenzione: partire con poco surplus significa prendere dalla rete la differenza fino a che il sole
+sale; è il timer di stop (e la *Stop solare (import)*) a decidere quanto lo tolleri.
+
 Una regola pratica: **non cambiare più di una soglia alla volta** e osserva qualche giorno in dry-run.
 Il pulsante *Ripristina impostazioni da YAML* riporta tutto ai valori di partenza.
 
@@ -355,6 +377,7 @@ Tutte appartengono al dispositivo *Solar Surplus*.
 | Modalità attiva | `idle`, `solar`, `night` o `manual`. |
 | Ultima decisione | Ultimo evento; l'attributo `log` contiene le ultime 20 decisioni. |
 | Consumo casa stimato, Surplus lordo | Stime dello schema di misura. |
+| Stato avvio solare | **Perché la ricarica solare parte o non parte**, in una frase (per esempio «In attesa: export 250 W, servono più di 300 W»). L'attributo `categoria` dice il motivo: `export_low`, `not_connected`, `charging`, `night`, `low_forecast`, `pause`, `ready`, `active`, `off`. |
 | Export al punto di consegna, Import al punto di consegna | Quanto immetti o prelevi con l'auto. |
 | Scadenza timer di stop, Prossimo avvio notte, Prossima auto pronta | Istanti pianificati. |
 | Energia sessione da solare / da rete | Energia della sessione in corso, divisa per provenienza. |
@@ -410,11 +433,22 @@ automation:
       - condition: template
         value_template: "{{ not trigger.event.data.dry_run }}"
     actions:
-      - action: notify.mobile_app_telefono
+      - action: script.notifica
         data:
+          target: user
           title: Ricarica solare
           message: "{{ trigger.event.data.message }}"
 ```
+
+### Script di notifica unico (Android)
+
+In `examples/notifications/` trovi tre file pronti:
+
+- `notify_groups.yaml`: crea i gruppi `notify.admin` e `notify.user` (cambia il nome del servizio `mobile_app_...` con il tuo telefono);
+- `script_notifica.yaml`: lo script `script.notifica`, con destinatari `admin`, `user` o `both` e tutti i campi della Companion app Android (tag, canale, importanza, ttl, sticky, avanzamento, colore, icona, immagine, url, azioni, cancellazione per tag, copia in HA, dati extra). Se manca un gruppo l'altro riceve comunque la notifica; parametri non validi producono una notifica persistente in HA e nessun invio;
+- `automazioni_solar_surplus.yaml`: smista gli eventi dell'integrazione (problemi all'admin anche in dry-run, eventi normali all'utente solo fuori dal dry-run).
+
+iOS non è supportato.
 
 Codici principali: `night_not_needed`, `solar_started`, `current_changed`, `stop_timer_started`, `stop_timer_cancelled`,
 `stop_timer`, `sunset`, `night_planned`, `night_started`, `night_done`, `night_skipped`,
@@ -483,7 +517,8 @@ la batteria è già sopra il livello minimo, o *Salta la notte di stasera* è ac
 **Il sensore *Problema* è acceso.** L'attributo *dettaglio* dice quali sorgenti mancano (produzione,
 contatore, sole, wallbox). Controlla che i sensori scelti esistano e non siano `unavailable`.
 
-**La ricarica non parte.** Guarda l'ultima decisione e, in ordine: dry-run acceso? *Modo di controllo*
+**La ricarica non parte.** Guarda prima il sensore **Stato avvio solare**: dice in una frase cosa manca
+(e la stessa frase compare nel registro come `solar_waiting` quando il motivo cambia). Poi, in ordine: dry-run acceso? *Modo di controllo*
 su Automatico (non su Spento)? Auto collegata e non già in carica? Sole sopra l'orizzonte? Surplus lordo e export sopra la soglia di
 avvio (*Avvio solare*)? Per un avvio mancato vedi anche `start_failed` nel registro.
 

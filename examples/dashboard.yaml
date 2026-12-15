@@ -38,6 +38,7 @@ views:
       - type: entities
         title: Timer e pianificazione
         entities:
+          - sensor.solar_surplus_stato_avvio_solare
           - binary_sensor.solar_surplus_timer_di_stop_attivo
           - sensor.solar_surplus_scadenza_timer_di_stop
           - binary_sensor.solar_surplus_domani_telelavoro

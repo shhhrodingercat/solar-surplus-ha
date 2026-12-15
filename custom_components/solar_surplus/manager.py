@@ -132,6 +132,8 @@ class SolarSurplusManager:
         self._was_charging = False
         self._reported_problem: str | None = None
         self._quick_poll = False
+        self.start_status: tuple[str, str] | None = None
+        self._start_category: str | None = None
         self._now: Callable[[], datetime] = dt_util.now
         """Ora locale corrente: iniettabile nei test per la pianificazione notturna."""
 
@@ -466,12 +468,18 @@ class SolarSurplusManager:
 
     def _build_inputs(self, *, strict: bool = True) -> Inputs | None:
         src = self.loaded.sources
+        sun = self.hass.states.get(src.sun)
+        sun_known = sun is not None and sun.state not in ("unknown", "unavailable")
+        sun_up = bool(sun and sun.state == "above_horizon")
         values: dict[str, float | None] = {
             "production": self._power_w(src.production) if src.production else None,
             "meter": self._power_w(src.meter) if src.meter else None,
             "export": self._power_w(src.grid_export) if src.grid_export else None,
             "import": self._power_w(src.grid_import) if src.grid_import else None,
         }
+        # il microinverter spesso risulta «non disponibile» di notte: senza sole produce 0 W
+        if values["production"] is None and src.production and sun_known and not sun_up:
+            values["production"] = 0.0
         labels = {
             "production": "produzione",
             "meter": "contatore",
@@ -479,8 +487,7 @@ class SolarSurplusManager:
             "import": "import",
         }
         missing = [labels[key] for key in REQUIRED_SOURCES[src.profile] if values[key] is None]
-        sun = self.hass.states.get(src.sun)
-        if sun is None or sun.state in ("unknown", "unavailable"):
+        if not sun_known:
             missing.append("sole")
         if self.wallbox is None or not self.wallbox_ok:
             missing.append("wallbox")
@@ -499,7 +506,7 @@ class SolarSurplusManager:
             wallbox_connected=wb.connected,
             wallbox_charging=wb.charging,
             current_setpoint_a=setpoint,
-            sun_up=bool(sun and sun.state == "above_horizon"),
+            sun_up=sun_up,
             production_w=values["production"] or 0.0,
             meter_w=values["meter"] or 0.0,
             grid_export_w=values["export"] or 0.0,
@@ -591,8 +598,20 @@ class SolarSurplusManager:
             await self._check_pending_start(inp)
             decision = self.controller.evaluate(inp)
             await self._handle(decision, inp)
+            self._track_start_status(decision)
             self._persist()
             self._notify()
+
+    def _track_start_status(self, decision: Decision) -> None:
+        """Memorizza il motivo dell'avvio e lo scrive nel registro quando cambia categoria."""
+        self.start_status = decision.start_status
+        if decision.start_status is None:
+            return
+        category, message = decision.start_status
+        if category != self._start_category:
+            self._start_category = category
+            if category not in {"night", "active", "off", "ready"}:
+                self._record_system("solar_waiting", message)
 
     async def _check_pending_start(self, inp: Inputs) -> None:
         deadline = self._pending_start_deadline

@@ -1,0 +1,116 @@
+# Script unico di notifica (solo Android / Companion app).
+# Uso:  script.notifica  con  target: admin | user | both
+notifica:
+  alias: Notifica
+  icon: mdi:bell-ring
+  mode: parallel
+  max: 20
+  fields:
+    target: {name: Destinatari, description: "admin, user oppure both", required: true, default: admin, selector: {select: {options: [admin, user, both]}}}
+    message: {name: Messaggio, required: true, selector: {text: {multiline: true}}}
+    title: {name: Titolo, selector: {text: {}}}
+    tag: {name: Tag (sostituisce la notifica con lo stesso tag), selector: {text: {}}}
+    group: {name: Gruppo notifiche, selector: {text: {}}}
+    channel: {name: Canale Android, selector: {text: {}}}
+    importance: {name: Importanza, selector: {select: {options: [min, low, default, high, max]}}}
+    priority: {name: Priorità, selector: {select: {options: [normal, high]}}}
+    ttl: {name: Durata in secondi (0 = subito), selector: {number: {min: 0, max: 86400, mode: box}}}
+    sticky: {name: Persistente (non si chiude al tocco), selector: {boolean: {}}}
+    persistent: {name: Persistente sul dispositivo, selector: {boolean: {}}}
+    ongoing: {name: In corso (non cancellabile), selector: {boolean: {}}}
+    timeout: {name: Scadenza automatica in secondi, selector: {number: {min: 1, max: 86400, mode: box}}}
+    progress: {name: Avanzamento, selector: {number: {min: 0, max: 100000, mode: box}}}
+    progress_max: {name: Avanzamento massimo, selector: {number: {min: 1, max: 100000, mode: box}}}
+    color: {name: Colore (es. "#00ff00"), selector: {text: {}}}
+    icon: {name: Icona (es. mdi:car-electric), selector: {text: {}}}
+    image: {name: Immagine (URL o /local/...), selector: {text: {}}}
+    url: {name: URL al tocco, selector: {text: {}}}
+    actions: {name: Azioni (lista di action/title/uri), selector: {object: {}}}
+    clear: {name: Cancella la notifica con questo tag, selector: {boolean: {}}}
+    ha_notification: {name: Crea anche notifica persistente in HA, selector: {boolean: {}}}
+    data: {name: Dati extra (uniti a quelli sopra), selector: {object: {}}}
+  variables:
+    destinatari: >-
+      {{ ['admin','user'] if target | default('admin') == 'both' else [target | default('admin')] }}
+    cancella: "{{ clear | default(false) | bool(false) }}"
+    campi: >-
+      {% set d = {} %}
+      {% if tag is defined and tag %}{% set d = dict(d, tag=tag) %}{% endif %}
+      {% if group is defined and group %}{% set d = dict(d, group=group) %}{% endif %}
+      {% if channel is defined and channel %}{% set d = dict(d, channel=channel) %}{% endif %}
+      {% if importance is defined and importance %}{% set d = dict(d, importance=importance) %}{% endif %}
+      {% if priority is defined and priority %}{% set d = dict(d, priority=priority) %}{% endif %}
+      {% if ttl is defined and ttl is not none %}{% set d = dict(d, ttl=ttl | int) %}{% endif %}
+      {% if sticky is defined and sticky %}{% set d = dict(d, sticky='true') %}{% endif %}
+      {% if persistent is defined and persistent %}{% set d = dict(d, persistent=true) %}{% endif %}
+      {% if ongoing is defined and ongoing %}{% set d = dict(d, ongoing=true) %}{% endif %}
+      {% if timeout is defined and timeout %}{% set d = dict(d, timeout=timeout | int) %}{% endif %}
+      {% if progress is defined and progress is not none %}{% set d = dict(d, progress=progress | int, progress_max=(progress_max | default(100) | int)) %}{% endif %}
+      {% if color is defined and color %}{% set d = dict(d, color=color) %}{% endif %}
+      {% if icon is defined and icon %}{% set d = dict(d, notification_icon=icon) %}{% endif %}
+      {% if image is defined and image %}{% set d = dict(d, image=image) %}{% endif %}
+      {% if url is defined and url %}{% set d = dict(d, clickAction=url, url=url) %}{% endif %}
+      {% if actions is defined and actions %}{% set d = dict(d, actions=actions) %}{% endif %}
+      {{ d }}
+    dati: "{{ dict(campi, **(data if data is defined and data else {})) }}"
+  sequence:
+    - alias: Destinatario valido
+      if:
+        - condition: template
+          value_template: "{{ destinatari | select('in', ['admin','user']) | list | length != destinatari | length }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            title: Script notifica
+            message: "Destinatario non valido: {{ target }} (usa admin, user o both)."
+        - stop: Destinatario non valido
+          error: true
+    - alias: Cancellazione richiede tag
+      if:
+        - condition: template
+          value_template: "{{ cancella and not (tag is defined and tag) }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            title: Script notifica
+            message: "Per cancellare una notifica serve il campo tag."
+        - stop: Tag mancante
+          error: true
+    - alias: Messaggio richiesto
+      if:
+        - condition: template
+          value_template: "{{ not cancella and not (message is defined and message) }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            title: Script notifica
+            message: "Il messaggio è vuoto."
+        - stop: Messaggio vuoto
+          error: true
+    - alias: Invio ai gruppi in parallelo
+      parallel:
+        - if: "{{ 'admin' in destinatari }}"
+          then:
+            - action: notify.admin
+              continue_on_error: true
+              data:
+                message: "{{ 'clear_notification' if cancella else message }}"
+                title: "{{ title | default('') if not cancella else '' }}"
+                data: "{{ {'tag': tag} if cancella else dati }}"
+        - if: "{{ 'user' in destinatari }}"
+          then:
+            - action: notify.user
+              continue_on_error: true
+              data:
+                message: "{{ 'clear_notification' if cancella else message }}"
+                title: "{{ title | default('') if not cancella else '' }}"
+                data: "{{ {'tag': tag} if cancella else dati }}"
+    - alias: Copia in HA
+      if:
+        - condition: template
+          value_template: "{{ ha_notification | default(false) | bool(false) and not cancella }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            title: "{{ title | default('Notifica') }}"
+            message: "{{ message }}"
