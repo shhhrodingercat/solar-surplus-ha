@@ -16,7 +16,16 @@ from .config import (
 from .controller import Controller, Decision
 from .estimator import Estimate, Profile, estimate, legacy_estimate
 from .models import Command, CommandKind, Inputs, LogEntry, Mode
-from .night import NightPlan, NightResult, next_ready, plan_night, plan_night_start, ready_time_for
+from .night import (
+    NightPlan,
+    NightResult,
+    day_need,
+    next_morning,
+    next_ready,
+    plan_night,
+    plan_night_start,
+    ready_time_for,
+)
 from .replay import ReplayConfig, ReplayResult, format_report, load_history, run_replay
 
 __all__ = [
@@ -39,7 +48,9 @@ __all__ = [
     "ReplayResult",
     "SolarConfig",
     "WallboxConfig",
+    "day_need",
     "estimate",
+    "next_morning",
     "next_ready",
     "plan_night",
     "ready_time_for",

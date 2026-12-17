@@ -11,7 +11,7 @@ import copy
 import logging
 from collections import deque
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -49,8 +49,10 @@ from .core import (
     Mode,
     NightConfig,
     NightPlan,
+    day_need,
     estimate,
     load_config,
+    next_morning,
     next_ready,
     plan_night,
     ready_time_for,
@@ -108,6 +110,12 @@ class SolarSurplusManager:
         self.skip_night: bool = False
         self.telework_tomorrow: bool = False
         self.night_plan_start: datetime | None = None
+        self.vacation: bool = False
+        self.vacation_return: date | None = None
+        self.need_choice: tuple[date, bool] | None = None
+        """Scelta esplicita «serve / non serve» per un mattino preciso."""
+        self.night_decided_until: datetime | None = None
+        """Mattino a cui si riferisce l'ultima pianificazione notturna (per ricalcolarla)."""
 
         # stato di esecuzione
         self.wallbox: WallboxState | None = None
@@ -171,6 +179,9 @@ class SolarSurplusManager:
         self._unsubs.append(
             async_track_time_change(self.hass, self._night_plan, hour=hh, minute=mm, second=0)
         )
+        self._unsubs.append(
+            async_track_time_change(self.hass, self._daily_housekeeping, hour=0, minute=0, second=5)
+        )
         self._restore_night_schedule()
         self._schedule_poll()
         self._record_system(
@@ -221,6 +232,14 @@ class SolarSurplusManager:
             "stop_deadline": c.stop_deadline.isoformat() if c.stop_deadline else None,
             "last_stop": c.last_stop.isoformat() if c.last_stop else None,
             "night_start": self.night_plan_start.isoformat() if self.night_plan_start else None,
+            "vacation": self.vacation,
+            "vacation_return": self.vacation_return.isoformat() if self.vacation_return else None,
+            "need_choice": (
+                [self.need_choice[0].isoformat(), self.need_choice[1]] if self.need_choice else None
+            ),
+            "night_decided_until": (
+                self.night_decided_until.isoformat() if self.night_decided_until else None
+            ),
         }
 
     def _persist(self) -> None:
@@ -260,6 +279,14 @@ class SolarSurplusManager:
             mode, parse(data.get("stop_deadline")), parse(data.get("last_stop"))
         )
         self.night_plan_start = parse(data.get("night_start"))
+        self.vacation = bool(data.get("vacation", False))
+        self.vacation_return = (
+            dt_util.parse_date(data["vacation_return"]) if data.get("vacation_return") else None
+        )
+        choice = data.get("need_choice")
+        parsed = dt_util.parse_date(choice[0]) if choice else None
+        self.need_choice = (parsed, bool(choice[1])) if choice and parsed else None
+        self.night_decided_until = parse(data.get("night_decided_until"))
 
     # ------------------------------------------------------------------ impostazioni
 
@@ -330,12 +357,13 @@ class SolarSurplusManager:
         self._record_system("setting", f"Impostazione {key} = {value}")
         self._persist()
         self._notify()
+        if key.startswith("night."):
+            await self._maybe_replan()
 
     async def async_set_ready_time(self, value: str) -> None:
         self.overrides["night.ready_time"] = value
         self._rebuild_cfg()
-        self._persist()
-        self._notify()
+        await self._settings_changed()
 
     def day_enabled(self, day: str) -> bool:
         return day in self.cfg.night.days
@@ -345,19 +373,124 @@ class SolarSurplusManager:
 
     @property
     def next_ready_time(self) -> datetime | None:
-        return next_ready(dt_util.now(), self.cfg.night, telework_tomorrow=self.telework_tomorrow)
+        return next_ready(self._now(), self.cfg.night, **self._day_choices())
+
+    # ------------------------------------------------------------------ serve l'auto, ferie
+
+    def _vacation_until(self) -> date | None:
+        if not self.vacation:
+            return None
+        return self.vacation_return or date.max
+
+    def _day_choices(self) -> dict[str, Any]:
+        return {
+            "telework_tomorrow": self.telework_tomorrow,
+            "vacation_until": self._vacation_until(),
+            "choice": self.need_choice,
+        }
+
+    @property
+    def need_day(self) -> date:
+        """Il giorno di cui parla «Domani serve l'auto»: il prossimo mattino."""
+        return next_morning(self._now(), self.cfg.night).date()
+
+    def _need(self) -> tuple[bool, str]:
+        now = self._now()
+        return day_need(
+            self.need_day,
+            self.cfg.night,
+            tomorrow=now.date() + timedelta(days=1),
+            **self._day_choices(),
+        )
+
+    @property
+    def need_tomorrow(self) -> bool:
+        return self._need()[0]
+
+    @property
+    def need_attributes(self) -> dict[str, Any]:
+        need, reason = self._need()
+        labels = {
+            "choice": "scelta a mano",
+            "vacation": "ferie",
+            "telework": "telelavoro",
+            "not_scheduled": "giorno non in programma",
+            "scheduled": "giorno in programma",
+        }
+        return {"giorno": self.need_day.isoformat(), "motivo": labels[reason]}
+
+    @property
+    def choice_matters(self) -> bool | None:
+        """La batteria è tra la soglia di sicurezza e la carica minima: la risposta decide."""
+        battery = self._float_state(self.loaded.sources.car_battery)
+        if battery is None:
+            return None
+        night = self.cfg.night
+        return night.safety_battery_pct <= battery < night.min_battery_pct
+
+    async def async_set_need_tomorrow(self, value: bool) -> None:
+        day = self.need_day
+        self.need_choice = (day, bool(value))
+        self._record_system(
+            "need_choice",
+            f"Auto pronta il {day:%d/%m}: {'serve' if value else 'non serve'} (scelta a mano)",
+        )
+        await self._settings_changed()
+
+    async def async_set_vacation(self, value: bool) -> None:
+        self.vacation = bool(value)
+        if value:
+            until = f" fino al {self.vacation_return:%d/%m}" if self.vacation_return else ""
+            self._record_system("vacation", f"In ferie{until}: niente ricarica notturna")
+        else:
+            self._record_system("vacation", "Ferie finite")
+        await self._settings_changed()
+
+    async def async_set_vacation_return(self, value: date | None) -> None:
+        self.vacation_return = value
+        await self._settings_changed()
+
+    async def _settings_changed(self) -> None:
+        self._persist()
+        self._notify()
+        await self._maybe_replan()
+
+    async def _maybe_replan(self) -> None:
+        """Dopo la pianificazione serale, un cambio che la riguarda la rifà subito.
+
+        Vale fino al mattino a cui si riferisce, ma non se la ricarica notturna è già partita.
+        """
+        decided = self.night_decided_until
+        if decided is None or self._now() >= decided:
+            return
+        if self.controller.mode is Mode.NIGHT:
+            return
+        await self._night_plan(self._now(), replan=True)
+
+    async def _daily_housekeeping(self, _now: datetime) -> None:
+        """Dopo mezzanotte: toglie le scelte scadute e chiude le ferie al rientro."""
+        today = self._now().date()
+        changed = False
+        if self.need_choice and self.need_choice[0] < today:
+            self.need_choice = None
+            changed = True
+        if self.vacation and self.vacation_return and self.vacation_return <= today:
+            self.vacation = False
+            self._record_system("vacation", "Rientro dalle ferie: programmazione normale")
+            changed = True
+        if changed:
+            self._persist()
+        self._notify()  # «Domani serve l'auto» ora parla di un altro giorno
 
     async def async_set_day_enabled(self, day: str, value: bool) -> None:
         self.overrides[f"night.day.{day}.enabled"] = bool(value)
         self._rebuild_cfg()
-        self._persist()
-        self._notify()
+        await self._settings_changed()
 
     async def async_set_day_time(self, day: str, value: str) -> None:
         self.overrides[f"night.day.{day}.ready_time"] = value
         self._rebuild_cfg()
-        self._persist()
-        self._notify()
+        await self._settings_changed()
 
     async def async_set_reboot(self, value: bool) -> None:
         self.overrides["wallbox.reboot_before_start"] = value
@@ -400,8 +533,7 @@ class SolarSurplusManager:
 
     async def async_set_skip_night(self, value: bool) -> None:
         self.skip_night = value
-        self._persist()
-        self._notify()
+        await self._settings_changed()
 
     @property
     def control_mode(self) -> str:
@@ -691,11 +823,15 @@ class SolarSurplusManager:
         self._persist()
         self._notify()
 
-    async def _night_plan(self, now: datetime) -> None:
+    async def _night_plan(self, now: datetime, *, replan: bool = False) -> None:
+        """Pianificazione serale (e ricalcolo se cambia qualcosa prima dell'avvio)."""
+        current = self._now()
+        self.night_decided_until = next_morning(current, self.cfg.night)
+        again = " (ricalcolata)" if replan else ""
         if self.skip_night:
             self.skip_night = False
             self._clear_night_schedule()
-            self._record_system("night_skipped", "Ricarica notturna saltata su richiesta")
+            self._record_system("night_skipped", f"Ricarica notturna saltata su richiesta{again}")
             self._persist()
             self._notify()
             return
@@ -704,20 +840,28 @@ class SolarSurplusManager:
             self._record_system(
                 "night_plan_failed", "Batteria dell'auto non disponibile", "warning"
             )
+            self._persist()
             return
-        result = plan_night(
-            self._now(), battery, self.cfg.night, telework_tomorrow=self.telework_tomorrow
-        )
+        result = plan_night(current, battery, self.cfg.night, **self._day_choices())
         if result.plan is None:
             self._clear_night_schedule()
             reasons = {
-                "not_scheduled": "Nessuna ricarica notturna: domani non è un giorno in programma",
-                "telework": "Nessuna ricarica notturna: domani telelavoro",
-                "battery_ok": "Nessuna ricarica notturna: batteria sufficiente",
+                "not_scheduled": "domani non è un giorno in programma",
+                "telework": "domani telelavoro",
+                "vacation": "in ferie",
+                "choice": "domani l'auto non serve",
+                "battery_ok": "batteria sufficiente",
             }
-            self._record_system("night_not_needed", reasons[result.reason])
+            self._record_system(
+                "night_not_needed", f"Nessuna ricarica notturna{again}: {reasons[result.reason]}"
+            )
         else:
-            self._schedule_night(result.plan)
+            note = (
+                f", sotto la soglia di sicurezza del {self.cfg.night.safety_battery_pct:.0f}%"
+                if result.reason == "safety"
+                else ""
+            )
+            self._schedule_night(result.plan, f"{again}{note}")
         self._persist()
         self._notify()
 
@@ -727,12 +871,12 @@ class SolarSurplusManager:
             self._night_unsub = None
         self.night_plan_start = None
 
-    def _schedule_night(self, plan: NightPlan) -> None:
+    def _schedule_night(self, plan: NightPlan, note: str = "") -> None:
         self._clear_night_schedule()
         self.night_plan_start = plan.start
         self._record_system(
             "night_planned",
-            f"Ricarica notturna pianificata alle {dt_util.as_local(plan.start):%H:%M} "
+            f"Ricarica notturna pianificata alle {dt_util.as_local(plan.start):%H:%M}{note} "
             f"({plan.energy_kwh:.1f} kWh, {plan.duration_h:.1f} h)",
         )
         self._night_unsub = async_track_point_in_time(self.hass, self._night_start, plan.start)

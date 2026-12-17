@@ -40,3 +40,51 @@
                 title: Ricarica auto
                 message: "{{ trigger.event.data.message }}"
                 tag: "solar_surplus_{{ code }}"
+
+# Alle 20:00 chiede «Domani ti serve l'auto?» solo quando la risposta decide se caricare stanotte
+# (batteria tra la soglia di sicurezza e il livello minimo). I pulsanti cambiano «Domani serve
+# l'auto»; se rispondi dopo le 21:00 la pianificazione si rifà da sola.
+- alias: "[Solar Surplus] Chiedi se domani serve l'auto"
+  mode: single
+  triggers:
+    - trigger: time
+      at: "20:00:00"
+  conditions:
+    - condition: state
+      entity_id: binary_sensor.solar_surplus_scelta_per_domani_decisiva
+      state: "on"
+  actions:
+    - action: script.notifica
+      data:
+        target: admin
+        title: >-
+          Domani ({{ as_datetime(state_attr('switch.solar_surplus_domani_serve_l_auto', 'giorno'))
+          .strftime('%d/%m') }}) ti serve l'auto?
+        message: >-
+          Batteria al {{ states('sensor.hb176fk_batteria') }}%. Per ora
+          {{ 'serve: stanotte carico' if is_state('switch.solar_surplus_domani_serve_l_auto', 'on')
+             else 'non serve: niente carica notturna' }}.
+        tag: solar_surplus_domani
+        actions:
+          - action: SOLAR_SURPLUS_SERVE
+            title: Serve
+          - action: SOLAR_SURPLUS_NON_SERVE
+            title: Non serve
+
+- alias: "[Solar Surplus] Risposta: domani serve l'auto"
+  mode: queued
+  triggers:
+    - trigger: event
+      event_type: mobile_app_notification_action
+      event_data:
+        action: SOLAR_SURPLUS_SERVE
+      id: serve
+    - trigger: event
+      event_type: mobile_app_notification_action
+      event_data:
+        action: SOLAR_SURPLUS_NON_SERVE
+      id: non_serve
+  actions:
+    - action: "switch.turn_{{ 'on' if trigger.id == 'serve' else 'off' }}"
+      target:
+        entity_id: switch.solar_surplus_domani_serve_l_auto

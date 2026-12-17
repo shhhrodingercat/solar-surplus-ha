@@ -57,6 +57,8 @@ class NightConfig:
     day_ready_time: dict[str, str] = field(default_factory=dict)
     """Ora diversa da quella predefinita per singoli giorni, es. {'fri': '07:00'}."""
     margin_min: float = 30.0
+    safety_battery_pct: float = 0.0
+    """Sotto questa carica la notte si pianifica anche se domani l'auto non serve (0 = mai)."""
     telework_check_time: str = "20:00"
     plan_time: str = "21:00"
 
@@ -125,6 +127,8 @@ def validate(cfg: Config) -> None:
             raise ValueError(f"night.day_ready_time: giorno sconosciuto {day}")
         _check_hhmm(value, f"night.day_ready_time.{day}")
     _check_hhmm(n.ready_time, "night.ready_time")
+    if not 0 <= n.safety_battery_pct <= 100:
+        raise ValueError("night.safety_battery_pct deve essere tra 0 e 100")
     if cfg.estimator.profile not in PROFILES:
         raise ValueError(f"estimator.profile deve essere uno tra {', '.join(PROFILES)}")
     if cfg.estimator.min_load_w < 0 or cfg.estimator.min_production_w < 0:

@@ -22,7 +22,8 @@ class NightPlan:
 class NightResult:
     plan: NightPlan | None
     reason: str
-    """'planned', 'not_scheduled' (giorno non in programma), 'telework' o 'battery_ok'."""
+    """'planned', 'safety' (pianificata sotto la soglia di sicurezza), 'not_scheduled' (giorno non
+    in programma), 'telework', 'vacation', 'choice' (scelto «non serve») o 'battery_ok'."""
     ready: datetime | None = None
     """Prossima ora in cui l'auto deve essere pronta (None se nessuna)."""
 
@@ -41,35 +42,101 @@ def ready_time_for(cfg: NightConfig, key: str) -> str:
     return cfg.day_ready_time.get(key, cfg.ready_time)
 
 
+def ready_at(now: datetime, cfg: NightConfig, day: date) -> datetime:
+    """Istante in cui l'auto deve essere pronta nel giorno `day` (nel fuso di `now`)."""
+    ready_t = _parse_hhmm(ready_time_for(cfg, day_key(day)))
+    return now.replace(
+        year=day.year,
+        month=day.month,
+        day=day.day,
+        hour=ready_t.hour,
+        minute=ready_t.minute,
+        second=0,
+        microsecond=0,
+    )
+
+
+def next_morning(now: datetime, cfg: NightConfig) -> datetime:
+    """Prossimo «mattino» a cui si riferisce la notte: oggi se l'ora è ancora davanti, se no domani.
+
+    Non guarda la programmazione: serve a dire di quale giorno parla «domani serve l'auto».
+    """
+    today = ready_at(now, cfg, now.date())
+    if today > now:
+        return today
+    return ready_at(now, cfg, now.date() + timedelta(days=1))
+
+
+def day_need(
+    day: date,
+    cfg: NightConfig,
+    *,
+    tomorrow: date,
+    telework_tomorrow: bool = False,
+    vacation_until: date | None = None,
+    choice: tuple[date, bool] | None = None,
+) -> tuple[bool, str]:
+    """Serve l'auto pronta nel giorno `day`? Restituisce (serve, motivo).
+
+    Ordine: la scelta esplicita per quel giorno vince su tutto; poi le ferie (tutti i giorni prima
+    di `vacation_until`), la programmazione settimanale e il telelavoro (solo domani).
+    Motivi: 'choice', 'vacation', 'telework', 'not_scheduled', 'scheduled'.
+    """
+    if choice is not None and choice[0] == day:
+        return choice[1], "choice"
+    if vacation_until is not None and day < vacation_until:
+        return False, "vacation"
+    if day_key(day) not in cfg.days:
+        return False, "not_scheduled"
+    if telework_tomorrow and day == tomorrow:
+        return False, "telework"
+    return True, "scheduled"
+
+
 def next_ready(
-    now: datetime, cfg: NightConfig, *, telework_tomorrow: bool = False
+    now: datetime,
+    cfg: NightConfig,
+    *,
+    telework_tomorrow: bool = False,
+    vacation_until: date | None = None,
+    choice: tuple[date, bool] | None = None,
 ) -> datetime | None:
     """Prossima ora a cui l'auto deve essere pronta: oggi (se ancora in futuro) o domani.
 
     Si guarda al massimo il giorno dopo, perché la pianificazione si ripete ogni sera con la
-    batteria aggiornata. Domani è escluso se non è in programma o se è un giorno di telelavoro.
+    batteria aggiornata. Un giorno è escluso se non serve (vedi `day_need`).
     """
     tomorrow = now.date() + timedelta(days=1)
     for offset in (0, 1):
         day = now.date() + timedelta(days=offset)
-        key = day_key(day)
-        if key not in cfg.days:
-            continue
-        if telework_tomorrow and day == tomorrow:
-            continue
-        ready_t = _parse_hhmm(ready_time_for(cfg, key))
-        ready = now.replace(
-            year=day.year,
-            month=day.month,
-            day=day.day,
-            hour=ready_t.hour,
-            minute=ready_t.minute,
-            second=0,
-            microsecond=0,
+        need, _ = day_need(
+            day,
+            cfg,
+            tomorrow=tomorrow,
+            telework_tomorrow=telework_tomorrow,
+            vacation_until=vacation_until,
+            choice=choice,
         )
+        if not need:
+            continue
+        ready = ready_at(now, cfg, day)
         if ready > now:
             return ready
     return None
+
+
+def _make_plan(now: datetime, battery_pct: float, cfg: NightConfig, ready: datetime) -> NightPlan:
+    target = max(cfg.min_battery_pct, cfg.safety_battery_pct)
+    energy_kwh = cfg.battery_capacity_kwh * (target - battery_pct) / 100
+    power_kw = cfg.current_a * cfg.voltage_v * cfg.phases / 1000
+    duration_h = energy_kwh / power_kw
+    start = ready - timedelta(hours=duration_h) - timedelta(minutes=cfg.margin_min)
+    clamped = start < now
+    if clamped:
+        start = now
+    return NightPlan(
+        start=start, ready=ready, energy_kwh=energy_kwh, duration_h=duration_h, clamped=clamped
+    )
 
 
 def plan_night(
@@ -78,26 +145,41 @@ def plan_night(
     cfg: NightConfig,
     *,
     telework_tomorrow: bool = False,
+    vacation_until: date | None = None,
+    choice: tuple[date, bool] | None = None,
 ) -> NightResult:
-    """Calcola quando far partire la ricarica per essere pronti all'ora del giorno in programma."""
-    ready = next_ready(now, cfg, telework_tomorrow=telework_tomorrow)
+    """Calcola quando far partire la ricarica per essere pronti all'ora del giorno che serve.
+
+    Se nessun mattino serve ma la batteria è sotto la soglia di sicurezza
+    (`safety_battery_pct`, 0 = disattivata), si carica comunque per il prossimo mattino:
+    motivo 'safety'.
+    """
+    ready = next_ready(
+        now,
+        cfg,
+        telework_tomorrow=telework_tomorrow,
+        vacation_until=vacation_until,
+        choice=choice,
+    )
     if ready is None:
-        scheduled = next_ready(now, cfg, telework_tomorrow=False)
-        return NightResult(None, "telework" if scheduled else "not_scheduled", scheduled)
+        morning = next_morning(now, cfg)
+        if cfg.safety_battery_pct > 0 and battery_pct < cfg.safety_battery_pct:
+            return NightResult(_make_plan(now, battery_pct, cfg, morning), "safety", morning)
+        _, reason = day_need(
+            morning.date(),
+            cfg,
+            tomorrow=now.date() + timedelta(days=1),
+            telework_tomorrow=telework_tomorrow,
+            vacation_until=vacation_until,
+            choice=choice,
+        )
+        scheduled = next_ready(now, cfg)
+        if reason == "scheduled":  # il mattino serve, ma la sua ora è già passata
+            reason = "not_scheduled"
+        return NightResult(None, reason, scheduled)
     if battery_pct >= cfg.min_battery_pct:
         return NightResult(None, "battery_ok", ready)
-
-    energy_kwh = cfg.battery_capacity_kwh * (cfg.min_battery_pct - battery_pct) / 100
-    power_kw = cfg.current_a * cfg.voltage_v * cfg.phases / 1000
-    duration_h = energy_kwh / power_kw
-    start = ready - timedelta(hours=duration_h) - timedelta(minutes=cfg.margin_min)
-    clamped = start < now
-    if clamped:
-        start = now
-    plan = NightPlan(
-        start=start, ready=ready, energy_kwh=energy_kwh, duration_h=duration_h, clamped=clamped
-    )
-    return NightResult(plan, "planned", ready)
+    return NightResult(_make_plan(now, battery_pct, cfg, ready), "planned", ready)
 
 
 def plan_night_start(

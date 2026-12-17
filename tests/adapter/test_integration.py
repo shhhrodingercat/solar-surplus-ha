@@ -13,7 +13,9 @@ from custom_components.solar_surplus.core import DAYS, Mode
 
 from .conftest import EXAMPLES, FakeDriver, make_state, set_sources
 
-ENTITY_RE = re.compile(r"^(sensor|binary_sensor|number|switch|select|button|time)\.[a-z0-9_]+$")
+ENTITY_RE = re.compile(
+    r"^(sensor|binary_sensor|number|switch|select|button|time|date)\.[a-z0-9_]+$"
+)
 
 
 def dashboard_entities() -> set[str]:
@@ -416,3 +418,147 @@ async def test_start_status_sensor_and_log_explain_a_missing_start(hass, integra
         hass.states.get("sensor.solar_surplus_stato_avvio_solare").attributes["categoria"]
         == "active"
     )
+
+
+# ---------------------------------------------------------------- serve l'auto, ferie, sicurezza
+
+
+async def planned_monday(hass, integration, battery="30"):
+    """Lunedì sera, batteria al 30%: pianificazione per martedì (in programma)."""
+    mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
+    set_sources(hass, production="0", meter="0.1", sun="below_horizon", battery=battery)
+    await mgr._night_plan(mgr._now())
+    return mgr
+
+
+async def test_need_tomorrow_switch_follows_the_schedule(hass, integration):
+    mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
+    mgr._notify()
+    await hass.async_block_till_done()
+    state = hass.states.get("switch.solar_surplus_domani_serve_l_auto")
+    assert state.state == "on"
+    assert state.attributes["giorno"] == "2026-11-24"
+    assert state.attributes["motivo"] == "giorno in programma"
+
+
+async def test_not_needed_tomorrow_skips_the_night(hass, integration):
+    mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_domani_serve_l_auto")
+    await mgr._night_plan(mgr._now())
+    assert mgr.night_plan_start is None
+    assert "domani l'auto non serve" in mgr.log[0]["message"]
+    assert hass.states.get("switch.solar_surplus_domani_serve_l_auto").attributes["motivo"] == (
+        "scelta a mano"
+    )
+
+
+async def test_needed_on_a_day_outside_the_schedule(hass, integration):
+    mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
+    await mgr.async_set_day_enabled("tue", False)
+    assert hass.states.get("switch.solar_surplus_domani_serve_l_auto").state == "off"
+    await call(hass, "switch", "turn_on", "switch.solar_surplus_domani_serve_l_auto")
+    await planned_monday(hass, integration)
+    assert mgr.night_plan_start is not None
+
+
+async def test_changing_idea_after_the_plan_replans(hass, integration):
+    mgr = await planned_monday(hass, integration)
+    assert mgr.night_plan_start is not None
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_domani_serve_l_auto")
+    assert mgr.night_plan_start is None
+    assert "(ricalcolata)" in mgr.log[0]["message"]
+    await call(hass, "switch", "turn_on", "switch.solar_surplus_domani_serve_l_auto")
+    assert mgr.night_plan_start is not None
+
+
+async def test_skip_after_the_plan_cancels_it(hass, integration):
+    mgr = await planned_monday(hass, integration)
+    await call(hass, "switch", "turn_on", "switch.solar_surplus_salta_la_notte_di_stasera")
+    assert mgr.night_plan_start is None
+    assert hass.states.get("switch.solar_surplus_salta_la_notte_di_stasera").state == "off"
+
+
+async def test_no_replan_once_the_night_session_started(hass, integration):
+    mgr = await planned_monday(hass, integration)
+    mgr.controller.restore(Mode.NIGHT, None, None)
+    planned = mgr.night_plan_start
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_domani_serve_l_auto")
+    assert mgr.night_plan_start == planned
+
+
+async def test_no_replan_before_the_evening_plan(hass, integration):
+    mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
+    await call(hass, "switch", "turn_on", "switch.solar_surplus_salta_la_notte_di_stasera")
+    assert mgr.skip_night  # resta per la pianificazione delle 21:00
+    assert mgr.night_decided_until is None
+
+
+async def test_vacation_until_the_return_day(hass, integration):
+    mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
+    await call(
+        hass, "date", "set_value", "date.solar_surplus_rientro_dalle_ferie", date="2026-11-30"
+    )
+    await call(hass, "switch", "turn_on", "switch.solar_surplus_in_ferie")
+    assert hass.states.get("switch.solar_surplus_domani_serve_l_auto").state == "off"
+    await planned_monday(hass, integration)
+    assert mgr.night_plan_start is None
+    assert "in ferie" in mgr.log[0]["message"]
+    # il giorno del rientro le ferie si chiudono da sole
+    tz = dt_util.get_time_zone(hass.config.time_zone)
+    mgr._now = lambda: datetime(2026, 11, 30, 0, 0, 5, tzinfo=tz)
+    await mgr._daily_housekeeping(mgr._now())
+    assert hass.states.get("switch.solar_surplus_in_ferie").state == "off"
+
+
+async def test_choice_expires_after_its_day(hass, integration):
+    mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_domani_serve_l_auto")
+    tz = dt_util.get_time_zone(hass.config.time_zone)
+    mgr._now = lambda: datetime(2026, 11, 25, 0, 0, 5, tzinfo=tz)
+    await mgr._daily_housekeeping(mgr._now())
+    assert mgr.need_choice is None
+    assert hass.states.get("switch.solar_surplus_domani_serve_l_auto").state == "on"
+
+
+async def test_safety_threshold_charges_on_a_free_day(hass, integration):
+    mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
+    await call(hass, "number", "set_value", "number.solar_surplus_batteria_di_sicurezza", value=30)
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_domani_serve_l_auto")
+    await planned_monday(hass, integration, battery="20")
+    assert mgr.night_plan_start is not None
+    assert "soglia di sicurezza" in mgr.log[0]["message"]
+    await planned_monday(hass, integration, battery="35")
+    assert mgr.night_plan_start is None
+
+
+async def test_choice_matters_between_safety_and_minimum(hass, integration):
+    await call(hass, "number", "set_value", "number.solar_surplus_batteria_di_sicurezza", value=30)
+    for battery, expected in (("35", "on"), ("20", "off"), ("60", "off")):
+        set_sources(hass, battery=battery)
+        manager_of(integration)._notify()
+        await hass.async_block_till_done()
+        state = hass.states.get("binary_sensor.solar_surplus_scelta_per_domani_decisiva")
+        assert state.state == expected, battery
+
+
+async def test_vacation_and_choice_survive_a_reload(hass, integration):
+    mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
+    await call(
+        hass, "date", "set_value", "date.solar_surplus_rientro_dalle_ferie", date="2026-12-07"
+    )
+    await call(hass, "switch", "turn_on", "switch.solar_surplus_in_ferie")
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_domani_serve_l_auto")
+    await hass.config_entries.async_reload(integration.entry_id)
+    await hass.async_block_till_done()
+    mgr = manager_of(integration)
+    assert mgr.vacation and str(mgr.vacation_return) == "2026-12-07"
+    assert mgr.need_choice is not None and mgr.need_choice[1] is False

@@ -49,6 +49,15 @@ NUMBER_SPECS: tuple[NumberSpec, ...] = (
     NumberSpec(
         "night.battery_capacity_kwh", "Capacità batteria auto", 10, 150, 1, "kWh", "mdi:car-battery"
     ),
+    NumberSpec(
+        "night.safety_battery_pct",
+        "Batteria di sicurezza",
+        0,
+        100,
+        5,
+        "%",
+        "mdi:battery-alert-variant-outline",
+    ),
     NumberSpec("night.current_a", "Corrente notte", 6, 16, 1, "A", "mdi:current-ac"),
     NumberSpec("night.margin_min", "Margine notte", 0, 180, 5, "min", "mdi:clock-alert-outline"),
     NumberSpec(

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0
+
+- **Domani serve l'auto**: interruttore che segue la programmazione da solo e che puoi cambiare per il
+  prossimo mattino (attributi `giorno` e `motivo`). La scelta vince su ferie, programmazione e
+  telelavoro e vale solo per quel mattino.
+- **Ferie**: interruttore *In ferie* e data *Rientro dalle ferie*. Fino al giorno prima del rientro
+  la notte non si pianifica; il giorno del rientro le ferie si spengono da sole.
+- **Batteria di sicurezza** (`night.safety_battery_pct`, 0 = disattivata): sotto questo livello la
+  notte si carica anche quando l'auto non serve.
+- **Ricalcolo dopo le 21:00**: se cambi una scelta che riguarda la notte (serve/non serve, ferie,
+  giorni, orari, soglie della notte, *Salta la notte*) la pianificazione si rifà subito, finché la
+  ricarica notturna non è partita.
+- Nuovo sensore binario **Scelta per domani decisiva** ed esempio di notifica serale con i pulsanti
+  *Serve* / *Non serve*, inviata solo quando la risposta conta.
+
 ## 0.6.0
 
 - Esempi di notifica: script unico `script.notifica` (gruppi `admin`/`user`, solo Android), gruppi di notifica e automazioni di smistamento degli eventi, con test.

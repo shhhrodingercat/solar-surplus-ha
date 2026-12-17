@@ -1,4 +1,4 @@
-"""Interruttori: dry-run, gestione abilitata, salto della notte, reboot prima dell'avvio."""
+"""Interruttori: dry-run, salto della notte, serve l'auto, ferie, reboot prima dell'avvio."""
 
 from __future__ import annotations
 
@@ -27,12 +27,18 @@ class SolarSwitch(SolarSurplusEntity, SwitchEntity):
         setter: Callable[[bool], Awaitable[None]],
         icon: str,
         category: EntityCategory | None = None,
+        attributes: Callable[[SolarSurplusManager], dict[str, Any]] | None = None,
     ) -> None:
         super().__init__(manager, key, name)
         self._getter = getter
         self._setter = setter
+        self._attributes = attributes
         self._attr_icon = icon
         self._attr_entity_category = category
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        return self._attributes(self.manager) if self._attributes else None
 
     @property
     def is_on(self) -> bool:
@@ -74,6 +80,18 @@ async def async_setup_entry(
                 lambda m: m.skip_night,
                 m.async_set_skip_night,
                 "mdi:weather-night-partly-cloudy",
+            ),
+            SolarSwitch(
+                m,
+                "need_tomorrow",
+                "Domani serve l'auto",
+                lambda m: m.need_tomorrow,
+                m.async_set_need_tomorrow,
+                "mdi:car-clock",
+                attributes=lambda m: m.need_attributes,
+            ),
+            SolarSwitch(
+                m, "vacation", "In ferie", lambda m: m.vacation, m.async_set_vacation, "mdi:beach"
             ),
             SolarSwitch(
                 m,
