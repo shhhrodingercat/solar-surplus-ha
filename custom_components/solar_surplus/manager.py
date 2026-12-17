@@ -22,6 +22,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_point_in_time,
+    async_track_state_change_event,
     async_track_time_change,
     async_track_time_interval,
 )
@@ -182,6 +183,12 @@ class SolarSurplusManager:
         self._unsubs.append(
             async_track_time_change(self.hass, self._daily_housekeeping, hour=0, minute=0, second=5)
         )
+        if self.loaded.sources.car_battery:
+            self._unsubs.append(
+                async_track_state_change_event(
+                    self.hass, [self.loaded.sources.car_battery], self._battery_changed
+                )
+            )
         self._restore_night_schedule()
         self._schedule_poll()
         self._record_system(
@@ -467,6 +474,18 @@ class SolarSurplusManager:
             return
         await self._night_plan(self._now(), replan=True)
 
+    async def _battery_changed(self, _event: Any) -> None:
+        """Batteria aggiornata dopo la pianificazione serale, senza una notte in programma.
+
+        Succede quando l'auto rientra dopo le 21:00: alle 21:00 la batteria era quella della
+        partenza (sufficiente o illeggibile) e la notte non era stata pianificata.
+        """
+        if self.night_plan_start is not None:
+            return
+        if self.wallbox is not None and not self.wallbox.connected:
+            return
+        await self._maybe_replan()
+
     async def _daily_housekeeping(self, _now: datetime) -> None:
         """Dopo mezzanotte: toglie le scelte scadute e chiude le ferie al rientro."""
         today = self._now().date()
@@ -690,11 +709,15 @@ class SolarSurplusManager:
                 return
             if not self.wallbox_ok:
                 self._record_system("cloud_restored", "Wallbox di nuovo raggiungibile")
+            was_connected = self.wallbox.connected if self.wallbox else None
             self.wallbox, self.wallbox_ok = state, True
             now = dt_util.utcnow()
             self._update_session(state, now)
             self.wallbox_time = now
         await self.async_evaluate()
+        if state.connected and was_connected is False:
+            # auto tornata dopo la pianificazione serale: si rifà la notte con la batteria vera
+            await self._maybe_replan()
         delay = 20 if self._quick_poll else None
         self._quick_poll = False
         self._schedule_poll(delay)

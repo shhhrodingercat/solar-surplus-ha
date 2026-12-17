@@ -562,3 +562,35 @@ async def test_vacation_and_choice_survive_a_reload(hass, integration):
     mgr = manager_of(integration)
     assert mgr.vacation and str(mgr.vacation_return) == "2026-12-07"
     assert mgr.need_choice is not None and mgr.need_choice[1] is False
+
+
+async def test_car_back_after_the_evening_plan_gets_charged(hass, integration):
+    # alle 21:00 l'auto è fuori: la batteria letta è quella della partenza, sufficiente
+    FakeDriver.state = make_state(connected=False)
+    await manager_of(integration)._poll()
+    mgr = await planned_monday(hass, integration, battery="80")
+    assert mgr.night_plan_start is None
+    # rientra alle 22: arriva la batteria vera, poi si collega
+    set_sources(hass, production="0", meter="0.1", sun="below_horizon", battery="25")
+    await hass.async_block_till_done()
+    assert mgr.night_plan_start is None  # non ancora collegata
+    FakeDriver.state = make_state(connected=True)
+    await mgr._poll()
+    assert mgr.night_plan_start is not None
+    assert "(ricalcolata)" in [e["message"] for e in mgr.log if e["code"] == "night_planned"][0]
+
+
+async def test_battery_update_after_plugging_in_replans(hass, integration):
+    mgr = await planned_monday(hass, integration, battery="80")
+    assert mgr.night_plan_start is None
+    set_sources(hass, production="0", meter="0.1", sun="below_horizon", battery="20")
+    await hass.async_block_till_done()
+    assert mgr.night_plan_start is not None
+
+
+async def test_battery_updates_before_the_evening_plan_do_nothing(hass, integration):
+    mgr = manager_of(integration)
+    mgr._now = lambda: monday_evening(hass)
+    set_sources(hass, battery="20")
+    await hass.async_block_till_done()
+    assert mgr.night_plan_start is None and mgr.night_decided_until is None

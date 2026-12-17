@@ -12,6 +12,9 @@
 - **Ricalcolo dopo le 21:00**: se cambi una scelta che riguarda la notte (serve/non serve, ferie,
   giorni, orari, soglie della notte, *Salta la notte*) la pianificazione si rifà subito, finché la
   ricarica notturna non è partita.
+- **Corretto**: se l'auto rientrava dopo le 21:00 la notte poteva saltare, perché era stata decisa
+  sulla batteria letta prima della partenza. Ora la notte si rifà quando l'auto si collega e quando
+  arriva una lettura nuova della batteria senza una notte in programma.
 - Nuovo sensore binario **Scelta per domani decisiva** ed esempio di notifica serale con i pulsanti
   *Serve* / *Non serve*, inviata solo quando la risposta conta.
 

@@ -272,7 +272,10 @@ riazzera da solo dopo la pianificazione).
 Se la mattina **non serve** ma la batteria è sotto la *Batteria di sicurezza* (0 = disattivata), la
 notte si pianifica comunque, fino al livello minimo: così non ti trovi l'auto scarica per un
 imprevisto. **Se cambi idea dopo le 21:00** (serve / non serve, ferie, giorni, orari, soglie della
-notte, *Salta la notte*), la pianificazione si rifà subito, finché la ricarica notturna non è partita. Il motivo di una notte non pianificata (giorno non in
+notte, *Salta la notte*), la pianificazione si rifà subito, finché la ricarica notturna non è partita.
+Si rifà anche quando **l'auto rientra dopo le 21:00**: quando si collega alla wallbox, o quando
+arriva una lettura nuova della batteria con l'auto collegata e nessuna notte in programma. Così una
+batteria letta prima della partenza («sufficiente») non fa saltare la ricarica. Il motivo di una notte non pianificata (giorno non in
 programma, telelavoro, batteria sufficiente) compare nel registro con il codice `night_not_needed`.
 
 **Microinverter spento di notte.** Molti inverter risultano «non disponibili» quando non c'è sole: se il
