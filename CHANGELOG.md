@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.1
+
+- **Corretto**: quando il cloud Tuya rifiutava lo stop (`code 501`, *request fail with unkown
+  error*) la wallbox continuava a caricare e l'integrazione si limitava a riprovare ogni 5 minuti.
+  Ora lo stop si ripete dopo 10 s (`wallbox.stop_retry_delay_s`); se viene rifiutato ancora la
+  wallbox si **riavvia** per interrompere la ricarica e, finito il riavvio, si controlla lo stato e
+  si ripete lo stop se serve. Nel registro compare *Stop rifiutato da Tuya: wallbox riavviata*.
+  Si disattiva con `wallbox.reboot_on_stop_failure: false`; tra due riavvii di emergenza passano
+  almeno 30 minuti (`wallbox.stop_reboot_cooldown_min`).
+
 ## 0.7.0
 
 - **Domani serve l'auto**: interruttore che segue la programmazione da solo e che puoi cambiare per il

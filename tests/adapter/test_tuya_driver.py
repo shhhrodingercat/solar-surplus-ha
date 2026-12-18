@@ -107,3 +107,80 @@ async def test_current_is_clamped_and_stop_cancels_a_pending_start(hass):
     await drv.async_stop()
     await hass.async_block_till_done()
     assert drv.sent[-1] == {"x_do_charge": False} and {"x_do_reboot": True} not in drv.sent
+
+
+REJECTED = {"code": 501, "msg": "request fail with unkown error", "success": False}
+
+
+class Rejecting(Recorder):
+    """Wallbox che rifiuta i primi `rejections` comandi di stop (entrambi i formati)."""
+
+    def __init__(self, hass, cfg, rejections, *, charging_after_reboot=False, reboot_ok=True):
+        super().__init__(hass, cfg, work_state=300)
+        self.rejections = rejections
+        self.charging_after_reboot = charging_after_reboot
+        self.reboot_ok = reboot_ok
+
+    async def _request(self, url, post=None):
+        if post is None:
+            state = 300 if self.charging_after_reboot else 200
+            return payload(work_state=state, do_charge=self.charging_after_reboot, power=0)
+        props = post["properties"]
+        self.sent.append(props)
+        is_stop = props in ({"x_do_charge": False}, [{"code": "x_do_charge", "value": False}])
+        is_reboot = props in ({"x_do_reboot": True}, [{"code": "x_do_reboot", "value": True}])
+        if is_stop and self.rejections > 0:
+            if isinstance(props, list):  # il formato alternativo chiude un tentativo
+                self.rejections -= 1
+            return REJECTED
+        if is_reboot and not self.reboot_ok:
+            return REJECTED
+        return {"success": True}
+
+
+def stops(drv):
+    return [p for p in drv.sent if p == {"x_do_charge": False}]
+
+
+async def test_stop_rejected_once_is_retried(hass, no_sleep):
+    drv = Rejecting(hass, WallboxConfig(), rejections=1)
+    note = await drv.async_stop()
+    assert note == "Stop riuscito al secondo tentativo"
+    assert no_sleep == [10] and len(stops(drv)) == 2
+    assert {"x_do_reboot": True} not in drv.sent
+
+
+async def test_stop_rejected_twice_reboots_and_checks_again(hass, no_sleep):
+    drv = Rejecting(hass, WallboxConfig(), rejections=2, charging_after_reboot=True)
+    note = await drv.async_stop()
+    assert "riavviata" in note
+    assert {"x_do_reboot": True} in drv.sent
+    await hass.async_block_till_done()
+    assert no_sleep[:2] == [10, 120]  # attesa del riavvio, poi verifica
+    assert drv.sent[-1] == {"x_do_charge": False}  # caricava ancora: stop ripetuto
+
+
+async def test_no_second_check_when_reboot_stopped_the_charge(hass, no_sleep):
+    drv = Rejecting(hass, WallboxConfig(), rejections=2)
+    await drv.async_stop()
+    await hass.async_block_till_done()
+    assert drv.sent[-1] == {"x_do_reboot": True}
+
+
+async def test_emergency_reboot_has_a_cooldown(hass, no_sleep):
+    drv = Rejecting(hass, WallboxConfig(), rejections=4)
+    await drv.async_stop()
+    await hass.async_block_till_done()
+    with pytest.raises(CannotConnect, match="riavvio di emergenza già fatto"):
+        await drv.async_stop()
+    assert drv.sent.count({"x_do_reboot": True}) == 1
+
+
+async def test_stop_failure_is_reported_when_reboot_is_disabled_or_rejected(hass, no_sleep):
+    drv = Rejecting(hass, WallboxConfig(reboot_on_stop_failure=False), rejections=2)
+    with pytest.raises(CannotConnect, match="501"):
+        await drv.async_stop()
+    assert {"x_do_reboot": True} not in drv.sent
+    drv = Rejecting(hass, WallboxConfig(), rejections=2, reboot_ok=False)
+    with pytest.raises(CannotConnect, match="anche il riavvio"):
+        await drv.async_stop()

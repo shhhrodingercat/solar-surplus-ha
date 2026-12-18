@@ -62,3 +62,6 @@ wallbox:
   reboot_delay_s: 120
   start_command_delay_s: 30
   stop_latency_s: 30
+  stop_retry_delay_s: 10          # attesa prima di ripetere uno stop rifiutato da Tuya
+  reboot_on_stop_failure: true    # stop rifiutato due volte: riavvio per interrompere la ricarica
+  stop_reboot_cooldown_min: 30    # minimo tra due riavvii di emergenza

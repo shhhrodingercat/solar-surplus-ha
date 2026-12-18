@@ -594,3 +594,12 @@ async def test_battery_updates_before_the_evening_plan_do_nothing(hass, integrat
     set_sources(hass, battery="20")
     await hass.async_block_till_done()
     assert mgr.night_plan_start is None and mgr.night_decided_until is None
+
+
+async def test_stop_fallback_is_written_in_the_log(hass, integration):
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_dry_run")
+    FakeDriver.stop_note = "Stop rifiutato da Tuya: wallbox riavviata per interrompere la ricarica"
+    await call(hass, "button", "press", "button.solar_surplus_ferma_ricarica")
+    assert ("stop",) in FakeDriver.calls
+    log = manager_of(integration).log
+    assert any(e["code"] == "stop_fallback" and e["message"] == FakeDriver.stop_note for e in log)

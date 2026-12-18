@@ -479,7 +479,7 @@ iOS non è supportato.
 
 Codici principali: `night_not_needed`, `solar_started`, `current_changed`, `stop_timer_started`, `stop_timer_cancelled`,
 `stop_timer`, `sunset`, `night_planned`, `night_started`, `night_done`, `night_skipped`,
-`unauthorized_charge`, `disconnected`, `disabled`, `start_failed`, `command_failed`,
+`unauthorized_charge`, `disconnected`, `disabled`, `start_failed`, `command_failed`, `stop_fallback`,
 `cloud_unreachable`, `cloud_restored`, `source_unavailable`, `source_restored`.
 
 ## File YAML facoltativo
@@ -548,6 +548,13 @@ contatore, sole, wallbox). Controlla che i sensori scelti esistano e non siano `
 (e la stessa frase compare nel registro come `solar_waiting` quando il motivo cambia). Poi, in ordine: dry-run acceso? *Modo di controllo*
 su Automatico (non su Spento)? Auto collegata e non già in carica? Sole sopra l'orizzonte? Surplus lordo e export sopra la soglia di
 avvio (*Avvio solare*)? Per un avvio mancato vedi anche `start_failed` nel registro.
+
+**«Comando stop non riuscito: Comando rifiutato da Tuya: {'code': 501 …}».** Il cloud Tuya a volte
+rifiuta `x_do_charge: false`. L'integrazione ripete lo stop dopo 10 s e, se è ancora rifiutato, riavvia
+la wallbox per interrompere la ricarica (nel registro: `stop_fallback`). Se lo vedi spesso, guarda
+*Stato wallbox* nel momento dell'errore: dice in che stato si trovava la wallbox. Il messaggio resta
+solo se anche il riavvio viene rifiutato o se un riavvio di emergenza c'è già stato negli ultimi
+30 minuti.
 
 **Parte e si ferma di continuo.** Aumenta *Ritardo timer di stop* o *Pausa dopo uno stop*, o alza *Avvio
 solare*. Prova le modifiche con il [replay](#replay-tarare-le-soglie-sui-dati-storici).
