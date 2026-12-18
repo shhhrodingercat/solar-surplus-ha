@@ -115,18 +115,33 @@ REJECTED = {"code": 501, "msg": "request fail with unkown error", "success": Fal
 class Rejecting(Recorder):
     """Wallbox che rifiuta i primi `rejections` comandi di stop (entrambi i formati)."""
 
-    def __init__(self, hass, cfg, rejections, *, charging_after_reboot=False, reboot_ok=True):
+    def __init__(
+        self,
+        hass,
+        cfg,
+        rejections,
+        *,
+        charging_after_reboot=False,
+        reboot_ok=True,
+        self_started=False,
+    ):
         super().__init__(hass, cfg, work_state=300)
         self.rejections = rejections
+        self.self_started = self_started
         self.charging_after_reboot = charging_after_reboot
         self.reboot_ok = reboot_ok
 
     async def _request(self, url, post=None):
         if post is None:
+            if self.self_started:  # carica, ma il comando risulta spento
+                return payload(work_state=300, do_charge=False)
             state = 300 if self.charging_after_reboot else 200
             return payload(work_state=state, do_charge=self.charging_after_reboot, power=0)
         props = post["properties"]
         self.sent.append(props)
+        if self.self_started and props == {"x_do_charge": True}:
+            self.self_started = False
+            self.rejections = 0  # ora il comando è acceso: lo stop viene accettato
         is_stop = props in ({"x_do_charge": False}, [{"code": "x_do_charge", "value": False}])
         is_reboot = props in ({"x_do_reboot": True}, [{"code": "x_do_reboot", "value": True}])
         if is_stop and self.rejections > 0:
@@ -184,3 +199,11 @@ async def test_stop_failure_is_reported_when_reboot_is_disabled_or_rejected(hass
     drv = Rejecting(hass, WallboxConfig(), rejections=2, reboot_ok=False)
     with pytest.raises(CannotConnect, match="anche il riavvio"):
         await drv.async_stop()
+
+
+async def test_self_started_charge_is_stopped_by_realigning_the_command(hass, no_sleep):
+    drv = Rejecting(hass, WallboxConfig(), rejections=99, self_started=True)
+    note = await drv.async_stop()
+    assert note.startswith("Ricarica partita da sola")
+    assert drv.sent[-2:] == [{"x_do_charge": True}, {"x_do_charge": False}]
+    assert {"x_do_reboot": True} not in drv.sent
