@@ -1,4 +1,4 @@
-"""Sensori binari: collegamento, ricarica, timer, telelavoro, problemi, allineamento."""
+"""Sensori binari: collegamento, ricarica, timer, telelavoro, scelta, problemi, allineamento."""
 
 from __future__ import annotations
 
@@ -73,6 +73,12 @@ async def async_setup_entry(
                 m, "stop_timer", "Timer di stop attivo", lambda m: m.controller.stop_timer_active
             ),
             SolarBinarySensor(m, "telework", "Domani telelavoro", lambda m: m.telework_tomorrow),
+            SolarBinarySensor(
+                m,
+                "choice_matters",
+                "Scelta per domani decisiva",
+                lambda m: m.choice_matters,
+            ),
             SolarBinarySensor(
                 m, "aligned", "Decisione allineata alla wallbox", _aligned, requires_wallbox=True
             ),

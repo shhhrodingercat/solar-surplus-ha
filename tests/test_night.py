@@ -119,3 +119,101 @@ def test_invalid_schedule_is_rejected(night):
 def test_schedule_can_be_configured_from_yaml_data():
     cfg = load_config({"night": {"days": ["tue", "thu"], "day_ready_time": {"thu": "08:15"}}})
     assert cfg.night.days == ["tue", "thu"] and cfg.night.day_ready_time == {"thu": "08:15"}
+
+
+# ---------------------------------------------------------------- serve l'auto, ferie, sicurezza
+from datetime import date  # noqa: E402
+
+from solar_core import day_need, next_morning  # noqa: E402
+
+TUESDAY = date(2026, 11, 24)
+SATURDAY_DAY = date(2026, 11, 28)
+
+
+def test_next_morning_ignores_the_schedule():
+    assert next_morning(FRIDAY, _NC()) == datetime(2026, 11, 28, 7, 30, tzinfo=ROME)
+    early = datetime(2026, 11, 24, 5, 0, tzinfo=ROME)
+    assert next_morning(early, _NC()) == datetime(2026, 11, 24, 7, 30, tzinfo=ROME)
+
+
+def test_choice_needed_plans_a_day_outside_the_schedule():
+    result = plan_night(FRIDAY, 30, _NC(), choice=(SATURDAY_DAY, True))
+    assert result.reason == "planned"
+    assert result.ready == datetime(2026, 11, 28, 7, 30, tzinfo=ROME)
+
+
+def test_choice_not_needed_skips_a_scheduled_day():
+    result = plan_night(NOW, 30, _NC(), choice=(TUESDAY, False))
+    assert result.plan is None and result.reason == "choice"
+
+
+def test_choice_for_another_day_is_ignored():
+    result = plan_night(NOW, 30, _NC(), choice=(date(2026, 11, 25), False))
+    assert result.reason == "planned"
+
+
+def test_choice_wins_over_telework_and_vacation():
+    result = plan_night(
+        NOW,
+        30,
+        _NC(),
+        telework_tomorrow=True,
+        vacation_until=date(2026, 12, 7),
+        choice=(TUESDAY, True),
+    )
+    assert result.reason == "planned"
+
+
+def test_vacation_skips_days_before_the_return():
+    result = plan_night(NOW, 30, _NC(), vacation_until=date(2026, 11, 30))
+    assert result.plan is None and result.reason == "vacation"
+
+
+def test_vacation_return_day_is_a_normal_day():
+    sunday = datetime(2026, 11, 29, 21, 0, tzinfo=ROME)
+    result = plan_night(sunday, 30, _NC(), vacation_until=date(2026, 11, 30))
+    assert result.reason == "planned" and result.ready.day == 30
+
+
+def test_safety_threshold_charges_even_when_the_car_is_not_needed():
+    cfg = _NC(safety_battery_pct=30)
+    result = plan_night(FRIDAY, 20, cfg)  # sabato non in programma
+    assert result.reason == "safety"
+    assert result.ready == datetime(2026, 11, 28, 7, 30, tzinfo=ROME)
+    assert result.plan.energy_kwh == pytest.approx(40 * (45 - 20) / 100)
+
+
+def test_safety_threshold_not_reached_means_no_charge():
+    result = plan_night(FRIDAY, 35, _NC(safety_battery_pct=30))
+    assert result.plan is None and result.reason == "not_scheduled"
+
+
+def test_safety_threshold_off_by_default():
+    assert plan_night(FRIDAY, 5, _NC()).plan is None
+
+
+def test_safety_above_minimum_charges_up_to_the_safety_level():
+    cfg = _NC(min_battery_pct=20, safety_battery_pct=30)
+    result = plan_night(FRIDAY, 25, cfg)
+    assert result.reason == "safety"
+    assert result.plan.energy_kwh == pytest.approx(40 * (30 - 25) / 100)
+
+
+def test_day_need_reasons():
+    tomorrow = TUESDAY
+    assert day_need(TUESDAY, _NC(), tomorrow=tomorrow) == (True, "scheduled")
+    assert day_need(SATURDAY_DAY, _NC(), tomorrow=tomorrow) == (False, "not_scheduled")
+    assert day_need(TUESDAY, _NC(), tomorrow=tomorrow, telework_tomorrow=True) == (
+        False,
+        "telework",
+    )
+    assert day_need(TUESDAY, _NC(), tomorrow=tomorrow, vacation_until=date(2026, 12, 1)) == (
+        False,
+        "vacation",
+    )
+
+
+@pytest.mark.parametrize("value", [-1, 101])
+def test_safety_threshold_is_validated(value):
+    with pytest.raises(ValueError):
+        load_config({"night": {"safety_battery_pct": value}})

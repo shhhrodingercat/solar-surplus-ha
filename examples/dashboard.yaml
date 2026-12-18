@@ -121,6 +121,14 @@ views:
           - time.solar_surplus_ora_auto_pronta_il_sabato
           - time.solar_surplus_ora_auto_pronta_la_domenica
       - type: entities
+        title: Domani e ferie
+        entities:
+          - switch.solar_surplus_domani_serve_l_auto
+          - switch.solar_surplus_in_ferie
+          - date.solar_surplus_rientro_dalle_ferie
+          - number.solar_surplus_batteria_di_sicurezza
+          - binary_sensor.solar_surplus_scelta_per_domani_decisiva
+      - type: entities
         title: Ricarica notturna
         entities:
           - binary_sensor.solar_surplus_domani_telelavoro

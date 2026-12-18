@@ -36,8 +36,9 @@ Solar Surplus guarda ogni minuto quanta energia avanza e comanda la wallbox di c
 - **si ferma** quando per troppo tempo prende dalla rete più di quanto vuoi, o al tramonto;
 - di notte può fare una **ricarica pianificata**, calcolata su quanto manca alla batteria e su quando
   ti serve l'auto. La programmazione è **settimanale**: scegli in quali giorni serve l'auto pronta e a
-  che ora, giorno per giorno; la notte si salta nei giorni che non sono in programma e in quelli di
-  telelavoro segnati sul calendario.
+  che ora, giorno per giorno; la notte si salta nei giorni che non sono in programma, in ferie, in
+  quelli di telelavoro segnati sul calendario o quando dici che domani l'auto non serve. Sotto una
+  **batteria di sicurezza** carica comunque.
 
 Il punto è che il surplus non si misura direttamente: si ricava da sensori diversi a seconda di come
 è fatto il tuo impianto. Per questo l'integrazione ti chiede **che tipo di sensori hai**
@@ -253,10 +254,11 @@ Il controllore valuta ogni minuto (e dopo ogni lettura della wallbox) nell'ordin
    - al tramonto la sessione si ferma comunque.
 6. **Ricarica notturna**: si ferma quando la batteria raggiunge il livello minimo.
 
-**Ricarica notturna.** Alle 20:00 si legge il calendario del telelavoro. Alle 21:00 si guarda la
-[programmazione settimanale](#programmazione-settimanale): la notte si pianifica solo se la
-prossima mattina utile (oggi, se l'ora è ancora davanti, altrimenti domani) è un giorno in programma e
-non è di telelavoro. Poi, se la batteria è sotto il livello minimo, si calcola quando partire:
+**Ricarica notturna.** Alle 20:00 si legge il calendario del telelavoro. Alle 21:00 si guarda se la
+prossima mattina utile (oggi, se l'ora è ancora davanti, altrimenti domani) **serve l'auto**, in
+quest'ordine: la tua scelta su *Domani serve l'auto*, poi le ferie, poi la
+[programmazione settimanale](#programmazione-settimanale) e infine il telelavoro. Se serve e la
+batteria è sotto il livello minimo, si calcola quando partire:
 
 ```
 energia da caricare = capacità batteria × (livello minimo − livello attuale)
@@ -265,7 +267,15 @@ avvio               = ora in cui l'auto deve essere pronta − durata − margin
 ```
 
 Un avvio già passato diventa «adesso». L'interruttore *Salta la notte di stasera* la annulla (si
-riazzera da solo dopo la pianificazione). Il motivo di una notte non pianificata (giorno non in
+riazzera da solo dopo la pianificazione).
+
+Se la mattina **non serve** ma la batteria è sotto la *Batteria di sicurezza* (0 = disattivata), la
+notte si pianifica comunque, fino al livello minimo: così non ti trovi l'auto scarica per un
+imprevisto. **Se cambi idea dopo le 21:00** (serve / non serve, ferie, giorni, orari, soglie della
+notte, *Salta la notte*), la pianificazione si rifà subito, finché la ricarica notturna non è partita.
+Si rifà anche quando **l'auto rientra dopo le 21:00**: quando si collega alla wallbox, o quando
+arriva una lettura nuova della batteria con l'auto collegata e nessuna notte in programma. Così una
+batteria letta prima della partenza («sufficiente») non fa saltare la ricarica. Il motivo di una notte non pianificata (giorno non in
 programma, telelavoro, batteria sufficiente) compare nel registro con il codice `night_not_needed`.
 
 **Microinverter spento di notte.** Molti inverter risultano «non disponibili» quando non c'è sole: se il
@@ -291,6 +301,7 @@ viene ripreso.
 | Corrente notte | 10 A | Corrente della ricarica notturna. | |
 | Margine notte | 30 min | Margine di sicurezza sull'ora di fine. | |
 | Capacità batteria auto | 40 kWh | Capacità utile, per calcolare la durata. | |
+| Batteria di sicurezza | 0 % | Sotto questo livello la notte si carica anche se domani l'auto non serve (0 = mai). | Mettila al minimo che vuoi avere sempre, ad esempio 30 %. |
 | Ora predefinita auto pronta | 07:30 | Ora entro cui l'auto deve essere pronta, se il giorno non ha un'ora sua. | Vedi la programmazione settimanale. |
 | Consumo minimo casa | 90 W | Solo per lo schema non direzionale: consumo base sotto il quale non si ritiene possibile l'export. | Mettici il consumo di casa a luci spente. |
 | Corrente manuale | 10 A | Corrente del modo manuale. | |
@@ -310,6 +321,20 @@ La ricarica notturna segue una programmazione per giorno della settimana, tutta 
 Esempio: ufficio da lunedì a venerdì, ma il venerdì esci prima. Lascia i cinque giorni accesi, imposta
 l'ora predefinita alle 07:30 e *Ora auto pronta il venerdì* alle 07:00. Se ti serve anche il sabato
 mattina, accendi *Auto pronta il sabato*.
+
+**Domani serve l'auto.** L'interruttore dice se il prossimo mattino (attributo `giorno`) serve
+l'auto e perché (attributo `motivo`: giorno in programma, giorno non in programma, ferie, telelavoro,
+scelta a mano). Segue la programmazione da solo; se lo cambi, la tua scelta vale solo per quel
+mattino, poi torna a seguire la programmazione. Vince su tutto, anche su
+ferie e telelavoro: puoi chiedere l'auto pronta per un sabato fuori programma.
+
+**Ferie.** Con *In ferie* acceso la notte non si pianifica fino al giorno prima di *Rientro dalle
+ferie*; il giorno del rientro vale di nuovo la programmazione e le ferie si spengono da sole. Senza
+data di rientro restano accese finché non le spegni.
+
+**Scelta per domani decisiva** è acceso quando la batteria è tra la soglia di sicurezza e il livello
+minimo, cioè quando la risposta a «domani serve l'auto?» decide se caricare stanotte. Serve per una
+notifica che chieda solo quando conta: vedi `examples/notifications/automazioni_solar_surplus.yaml`.
 
 Il **calendario del telelavoro** è un'esclusione in più: se domani ha un evento, la notte non si
 pianifica anche se il giorno è in programma. Si guarda al massimo il giorno dopo, perché la
@@ -383,7 +408,8 @@ Tutte appartengono al dispositivo *Solar Surplus*.
 | Energia sessione da solare / da rete | Energia della sessione in corso, divisa per provenienza. |
 
 **Sensori binari:** Auto collegata, In carica, Timer di stop attivo, Domani telelavoro,
-Decisione allineata alla wallbox, Problema (con il dettaglio negli attributi).
+Scelta per domani decisiva, Decisione allineata alla wallbox, Problema (con il dettaglio negli
+attributi).
 
 **Comandi manuali** (tra i controlli principali del dispositivo):
 
@@ -396,7 +422,8 @@ Decisione allineata alla wallbox, Problema (con il dettaglio negli attributi).
 
 In dry-run questi comandi vengono solo registrati (`[DRY-RUN]`), senza toccare la wallbox.
 
-**Altri controlli:** Dry-run, Salta la notte di stasera, Riavvio prima dell'avvio, i pulsanti *Riavvia
+**Altri controlli:** Dry-run, Salta la notte di stasera, Domani serve l'auto, In ferie e Rientro
+dalle ferie, Riavvio prima dell'avvio, i pulsanti *Riavvia
 wallbox* e *Ripristina impostazioni da YAML*, gli interruttori e gli orari della [programmazione
 settimanale](#programmazione-settimanale) e tutte le soglie della tabella.
 
