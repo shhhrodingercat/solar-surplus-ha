@@ -281,6 +281,26 @@
           "telework_calendar": "Any event on a day means the car does not need to be ready the next morning.",
           "config_path": "The integration works with defaults: a YAML file is only needed to change them in bulk (see README)."
         }
+      },
+      "init": {
+        "title": "What do you want to change?",
+        "menu_options": {
+          "measure_start": "Measurement scheme and sensors",
+          "local": "Local network (LAN) control"
+        }
+      },
+      "local": {
+        "title": "Local network control",
+        "description": "With IP and *local key* the wallbox is read and controlled directly on the LAN (tinytuya), without the Tuya cloud; the cloud stays as a fallback if the LAN does not answer. Get the local key once from the cloud (e.g. `python -m tinytuya wizard`); it is never written to the log. Leave the IP empty to go back to cloud only; leave the key empty to keep the stored one.",
+        "data": {
+          "local_host": "Wallbox IP address",
+          "local_key": "Local key",
+          "local_version": "Tuya protocol version"
+        },
+        "data_description": {
+          "local_host": "Best with a static lease on the router.",
+          "local_version": "The dé wallbox uses 3.5."
+        }
       }
     },
     "error": {

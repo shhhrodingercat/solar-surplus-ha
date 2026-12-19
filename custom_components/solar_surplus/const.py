@@ -10,6 +10,10 @@ CONF_CONFIG_PATH = "config_path"
 CONF_DRIVER = "driver"
 CONF_SOURCES = "sources"
 CONF_INITIAL_SETTINGS = "initial_settings"
+CONF_LOCAL_HOST = "local_host"
+CONF_LOCAL_KEY = "local_key"
+CONF_LOCAL_VERSION = "local_version"
+LOCAL_VERSIONS = ["3.5", "3.4", "3.3"]
 
 DEFAULT_DRIVER = "tuya_cloud"
 API_REGIONS = ["eu", "us", "cn", "in"]

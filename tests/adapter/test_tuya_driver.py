@@ -268,3 +268,93 @@ def test_reported_at_comes_from_the_property_times():
     for item in data["result"]["properties"]:
         item["time"] = 1797697950000 if item["code"] == "x_work_state" else 1772268949000
     assert parse_properties(data).reported_at.timestamp() == 1797697950
+
+
+class FakeDevice:
+    """Sostituto di tinytuya.Device: registra i DP scritti, risponde con `answer`."""
+
+    sent: list = []
+    answer: dict | None = None
+
+    def __init__(self, dev_id, address=None, local_key=None, version=None, persist=False):
+        assert (address, version) == ("192.168.88.98", 3.5)
+
+    def set_socketTimeout(self, s):
+        pass
+
+    def set_socketRetryLimit(self, n):
+        pass
+
+    def status(self):
+        return FakeDevice.answer
+
+    def set_value(self, dp, value):
+        FakeDevice.sent.append((dp, value))
+        return FakeDevice.answer
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def fake_lan():
+    import sys
+    import types
+
+    module = types.SimpleNamespace(Device=FakeDevice)
+    saved = sys.modules.get("tinytuya")
+    sys.modules["tinytuya"] = module
+    FakeDevice.sent = []
+    yield FakeDevice
+    if saved is not None:
+        sys.modules["tinytuya"] = saved
+    else:
+        del sys.modules["tinytuya"]
+
+
+def lan_driver(hass, cloud):
+    drv = TuyaWallbox(
+        hass,
+        region="eu",
+        api_key="k",
+        api_secret="s",
+        device_id="dev",
+        wallbox_cfg=lambda: WallboxConfig(),
+        local_host="192.168.88.98",
+        local_key="0123456789abcdef",
+        local_version=3.5,
+    )
+    drv._cloud = cloud
+    return drv
+
+
+async def test_lan_read_uses_the_dp_numbers(hass, fake_lan):
+    fake_lan.answer = {
+        "dps": {"101": 300, "102": '{"L1":[2210,93,0],"p":20}', "109": "WORKING", "150": 10}
+    }
+    cloud = FakeCloud([])
+    state = await lan_driver(hass, cloud).async_read()
+    assert state.charging and state.setpoint_a == 10 and state.voltage_v == 221.0
+    assert state.reported_at is not None and cloud.calls == []
+
+
+async def test_lan_stop_writes_dp_140_without_the_cloud(hass, fake_lan):
+    fake_lan.answer = {"dps": {"109": "IDLE"}}
+    cloud = FakeCloud([])
+    assert await lan_driver(hass, cloud).async_stop() is None
+    assert fake_lan.sent == [(140, False)] and cloud.calls == []
+
+
+async def test_lan_failure_falls_back_to_the_cloud(hass, fake_lan):
+    fake_lan.answer = {"Error": "Network Error: Device Unreachable", "Err": "905"}
+    cloud = FakeCloud([{"success": True}])
+    await lan_driver(hass, cloud).async_set_current(8)
+    assert fake_lan.sent == [(150, 8)]
+    assert cloud.calls[0]["post"] == {"properties": {"x_charge_current": 8}}
+
+
+async def test_factory_reset_can_never_be_written_on_the_lan(hass, fake_lan):
+    drv = lan_driver(hass, FakeCloud([]))
+    with pytest.raises(CannotConnect, match="non scrivibili"):
+        await drv._issue({"x_do_reset": True})
+    assert fake_lan.sent == []
