@@ -17,6 +17,9 @@ from .const import (
     CONF_CONFIG_PATH,
     CONF_DEVICE_ID,
     CONF_DRIVER,
+    CONF_LOCAL_HOST,
+    CONF_LOCAL_KEY,
+    CONF_LOCAL_VERSION,
     CONF_SOURCES,
     DEFAULT_DRIVER,
 )
@@ -63,6 +66,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarSurplusConfigEntry)
         api_secret=entry.data[CONF_API_SECRET],
         device_id=entry.data[CONF_DEVICE_ID],
         wallbox_cfg=lambda: manager.cfg.wallbox,
+        local_host=entry.data.get(CONF_LOCAL_HOST),
+        local_key=entry.data.get(CONF_LOCAL_KEY),
+        local_version=float(entry.data.get(CONF_LOCAL_VERSION, "3.5")),
     )
     try:
         await manager.async_setup()

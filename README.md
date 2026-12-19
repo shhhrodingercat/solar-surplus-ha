@@ -526,6 +526,26 @@ minuti con prelievo oltre soglia, avvii e stop). Il file di configurazione conti
 misura, le entità del CSV, alba, tramonto e le finestre in cui l'auto è collegata. Ogni CSV è simulato
 come una giornata a sé.
 
+## Controllo in rete locale (facoltativo)
+
+In *Impostazioni › Dispositivi e servizi › Solar Surplus › Configura › Controllo in rete locale* inserisci
+l'IP della wallbox (meglio con un lease statico), la **local key** e la versione del protocollo (la dé usa
+la **3.5**). Da quel momento l'integrazione legge e comanda la wallbox direttamente in LAN e usa il cloud
+solo come riserva. La local key si ricava una volta dal cloud, per esempio con `python -m tinytuya wizard`
+e le credenziali del progetto Tuya; non viene mai scritta nel registro. Lascia vuoto l'IP per tornare al
+solo cloud.
+
+| DP | Proprietà | Uso |
+|---|---|---|
+| 101 | `x_work_state` | stato (100 offline, 101 non collegata, 200 collegata, 300 in carica, 4xx/5xx protezioni) |
+| 102 | `x_metrics` | tensione, corrente, potenza |
+| 109 | `x_work_st_debug` | stato testuale (SLEEP, IDLE, WORKING…) |
+| 140 | `x_do_charge` | avvio/stop |
+| 142 | `x_do_reboot` | riavvio |
+| 150 | `x_charge_current` | corrente impostata |
+
+Il DP 141 è il reset di fabbrica: l'integrazione non lo scrive mai.
+
 ## Risoluzione dei problemi
 
 **Il form dice «impossibile raggiungere la wallbox».** Controlla regione e ID del dispositivo, e che

@@ -28,6 +28,18 @@ DEVICE_URL = "/v1.0/devices/{device_id}"
 WORKING = 300
 CONNECTED_FROM = 200
 
+# DP locali = abilityId del modello cloud (confermato dal produttore per il 140).
+# Il 141 è il reset di fabbrica: non compare qui e non può essere scritto.
+LOCAL_DPS = {
+    "x_work_state": 101,
+    "x_metrics": 102,
+    "x_work_st_debug": 109,
+    "x_do_charge": 140,
+    "x_do_reboot": 142,
+    "x_charge_current": 150,
+}
+LOCAL_WRITABLE = {"x_do_charge", "x_do_reboot", "x_charge_current"}
+
 
 def parse_properties(result: dict[str, Any]) -> WallboxState:
     """Converte la risposta dello shadow in uno stato (funzione pura, testabile)."""
@@ -44,7 +56,11 @@ def parse_properties(result: dict[str, Any]) -> WallboxState:
         and isinstance(item.get("time"), int | float)
     ]
     reported_at = dt_util.utc_from_timestamp(max(times) / 1000) if times else None
+    return parse_values(parsed, reported_at)
 
+
+def parse_values(parsed: dict[str, Any], reported_at: Any = None) -> WallboxState:
+    """Stato dai valori per codice (`x_*`), che arrivino dal cloud o dalla LAN."""
     work_state = int(parsed.get("x_work_state", 0))
     try:
         metrics = json.loads(parsed.get("x_metrics", "{}"))
@@ -82,8 +98,15 @@ class TuyaWallbox(WallboxDriver):
         api_secret: str,
         device_id: str,
         wallbox_cfg: Callable[[], WallboxConfig],
+        local_host: str | None = None,
+        local_key: str | None = None,
+        local_version: float = 3.5,
     ) -> None:
         self._hass = hass
+        self._local_host = (local_host or "").strip() or None
+        self._local_key = (local_key or "").strip() or None
+        self._local_version = float(local_version)
+        self._local_failed = False
         self._region = region
         self._key = api_key
         self._secret = api_secret
@@ -140,7 +163,65 @@ class TuyaWallbox(WallboxDriver):
         async with self._lock:
             return await self._hass.async_add_executor_job(self._request_sync, url, post)
 
+    # ------------------------------------------------------------------ LAN
+
+    @property
+    def local(self) -> bool:
+        return bool(self._local_host and self._local_key)
+
+    def _local_sync(self, values: dict[int, Any] | None = None) -> dict[str, Any]:
+        import tinytuya
+
+        dev = tinytuya.Device(
+            self._device_id,
+            address=self._local_host,
+            local_key=self._local_key,
+            version=self._local_version,
+            persist=False,
+        )
+        dev.set_socketTimeout(5)
+        dev.set_socketRetryLimit(2)
+        try:
+            if values is None:
+                result = dev.status()
+            elif len(values) == 1:
+                ((dp, value),) = values.items()
+                result = dev.set_value(dp, value)
+            else:
+                result = dev.set_multiple_values(values)
+        finally:
+            dev.close()
+        if not isinstance(result, dict) or "Error" in result:
+            raise CannotConnect(f"Wallbox non raggiungibile in LAN: {result!r}")
+        return result
+
+    async def _local(self, values: dict[int, Any] | None = None) -> dict[str, Any]:
+        async with self._lock:
+            result = await self._hass.async_add_executor_job(self._local_sync, values)
+        if self._local_failed:
+            _LOGGER.info("Wallbox di nuovo raggiungibile in LAN")
+            self._local_failed = False
+        return result
+
+    def _local_down(self, err: Exception) -> None:
+        if not self._local_failed:
+            _LOGGER.warning("LAN non disponibile, uso il cloud: %s", err)
+        self._local_failed = True
+
     async def _issue(self, properties: dict[str, Any]) -> None:
+        if self.local:
+            if not set(properties) <= LOCAL_WRITABLE:
+                raise CannotConnect(f"Proprietà non scrivibili in LAN: {sorted(properties)}")
+            values = {LOCAL_DPS[code]: value for code, value in properties.items()}
+            try:
+                result = await self._local(values)
+                _LOGGER.info("Comando LAN %s: %s", values, result)
+                return
+            except CannotConnect as err:
+                self._local_down(err)
+        await self._issue_cloud(properties)
+
+    async def _issue_cloud(self, properties: dict[str, Any]) -> None:
         url = ISSUE_URL.format(device_id=self._device_id)
         result = await self._request(url, {"properties": properties})
         _LOGGER.info("Comando %s: %s", properties, result)
@@ -180,6 +261,17 @@ class TuyaWallbox(WallboxDriver):
     # ------------------------------------------------------------------ interfaccia
 
     async def async_read(self) -> WallboxState:
+        if self.local:
+            try:
+                dps = (await self._local()).get("dps", {})
+                if str(LOCAL_DPS["x_work_state"]) in dps:
+                    return parse_values(
+                        {code: dps[str(dp)] for code, dp in LOCAL_DPS.items() if str(dp) in dps},
+                        dt_util.utcnow(),
+                    )
+                # la wallbox a volte risponde solo con i DP cambiati: si legge dal cloud
+            except CannotConnect as err:
+                self._local_down(err)
         result = await self._request(PROPERTIES_URL.format(device_id=self._device_id))
         return parse_properties(result)
 
