@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.3
+
+- Quando Tuya rifiuta un comando, l'integrazione chiede al cloud se la wallbox è **online**. Se è
+  offline il registro dice *Wallbox offline nel cloud Tuya (ultimo contatto …): il comando non può
+  arrivare. Controlla il Wi-Fi della wallbox* al posto del `code 501`, e lo stop non viene ripetuto
+  né seguito dal riavvio (non possono arrivare neanche quelli). Le letture dello shadow restano
+  disponibili anche offline perché sono l'ultima copia nel cloud.
+
 ## 0.7.2
 
 - I comandi alla wallbox partono esattamente come negli script AppDaemon `wallbox_write`:

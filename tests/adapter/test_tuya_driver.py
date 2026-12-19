@@ -259,3 +259,20 @@ async def test_alternative_format_matches_the_appdaemon_script(hass):
         "action": "POST",
         "post": {"properties": [{"code": "x_do_reboot", "value": True}]},
     }
+
+
+async def test_offline_wallbox_is_reported_without_retries_or_reboot(hass, no_sleep):
+    offline = {"success": True, "result": {"online": False, "update_time": 1797696546}}
+    cloud = FakeCloud([REJECTED, REJECTED, offline])
+    drv = wire_driver(hass, cloud)
+    with pytest.raises(CannotConnect, match="Wallbox offline nel cloud Tuya .*Wi-Fi"):
+        await drv.async_stop()
+    assert cloud.calls[-1] == {"url": "/v1.0/devices/dev", "action": None, "post": None}
+    assert len(cloud.calls) == 3 and no_sleep == []  # niente secondo tentativo né riavvio
+
+
+async def test_online_wallbox_keeps_the_original_error(hass):
+    online = {"success": True, "result": {"online": True}}
+    cloud = FakeCloud([REJECTED, REJECTED, online])
+    with pytest.raises(CannotConnect, match="Comando rifiutato da Tuya"):
+        await wire_driver(hass, cloud).async_reboot()

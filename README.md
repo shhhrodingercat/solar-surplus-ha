@@ -549,6 +549,10 @@ contatore, sole, wallbox). Controlla che i sensori scelti esistano e non siano `
 su Automatico (non su Spento)? Auto collegata e non già in carica? Sole sopra l'orizzonte? Surplus lordo e export sopra la soglia di
 avvio (*Avvio solare*)? Per un avvio mancato vedi anche `start_failed` nel registro.
 
+**«Wallbox offline nel cloud Tuya».** La wallbox non è collegata al cloud (Wi-Fi, router, alimentazione):
+nessun comando può arrivare, mentre le letture mostrano l'ultimo stato salvato nel cloud. Controlla
+la connessione della wallbox; l'app Tuya/Smart Life la mostra offline allo stesso modo.
+
 **«Comando stop non riuscito: Comando rifiutato da Tuya: {'code': 501 …}».** Il cloud Tuya a volte
 rifiuta `x_do_charge: false`. L'integrazione ripete lo stop dopo 10 s e, se è ancora rifiutato, riavvia
 la wallbox per interrompere la ricarica (nel registro: `stop_fallback`). Se lo vedi spesso, guarda
