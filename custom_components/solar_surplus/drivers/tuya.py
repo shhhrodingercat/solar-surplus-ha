@@ -37,6 +37,13 @@ def parse_properties(result: dict[str, Any]) -> WallboxState:
     if not properties:
         raise CannotConnect("Proprietà Tuya vuote")
     parsed = {item["code"]: item["value"] for item in properties}
+    times = [
+        item["time"]
+        for item in properties
+        if item.get("code") in ("x_work_state", "x_metrics", "x_work_st_debug")
+        and isinstance(item.get("time"), int | float)
+    ]
+    reported_at = dt_util.utc_from_timestamp(max(times) / 1000) if times else None
 
     work_state = int(parsed.get("x_work_state", 0))
     try:
@@ -57,6 +64,7 @@ def parse_properties(result: dict[str, Any]) -> WallboxState:
         power_w=power,
         voltage_v=voltage,
         current_a=current,
+        reported_at=reported_at,
     )
 
 

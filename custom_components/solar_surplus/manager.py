@@ -85,6 +85,10 @@ def _parse_hhmm(value: str) -> tuple[int, int]:
     return int(hours), int(minutes)
 
 
+# stop che il controllore ripete da solo finché vede la wallbox in carica
+REPEATED_STOPS = {"unauthorized", "disabled"}
+
+
 class SolarSurplusManager:
     def __init__(
         self,
@@ -131,6 +135,8 @@ class SolarSurplusManager:
 
         self._virtual_setpoint: int | None = None
         self._pending_start_deadline: datetime | None = None
+        self._last_stop_sent: datetime | None = None
+        self._stop_held = False
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[Callable[[], None]] = []
         self._poll_unsub: Callable[[], None] | None = None
@@ -801,6 +807,9 @@ class SolarSurplusManager:
                     seconds=self.driver.start_latency_s + self.loaded.driver.start_confirm_s
                 )
             elif command.kind is CommandKind.STOP:
+                if command.reason in REPEATED_STOPS and self._stop_without_news():
+                    return
+                self._last_stop_sent = dt_util.utcnow()
                 note = await self.driver.async_stop()
                 self._pending_start_deadline = None
                 if note:
@@ -814,6 +823,27 @@ class SolarSurplusManager:
             return
         self._quick_poll = True
         self._schedule_poll(20)
+
+    def _stop_without_news(self) -> bool:
+        """Uno stop è già partito e la wallbox non ha più mandato dati: non se ne manda un altro.
+
+        Quando la wallbox perde il collegamento, lo shadow continua a dire «in carica» e ogni
+        nuovo stop la raggiunge appena torna online per pochi secondi, facendola cadere di
+        nuovo (osservato il 19/12). Si riprova solo quando arrivano dati nuovi.
+        """
+        sent = self._last_stop_sent
+        reported = self.wallbox.reported_at if self.wallbox else None
+        if sent is None or reported is None or reported > sent:
+            self._stop_held = False
+            return False
+        if not self._stop_held:
+            self._stop_held = True
+            self._record_system(
+                "stop_held",
+                "Stop non ripetuto: la wallbox non ha mandato dati nuovi dall'ultimo comando",
+                "warning",
+            )
+        return True
 
     # ------------------------------------------------------------------ ricarica notturna
 

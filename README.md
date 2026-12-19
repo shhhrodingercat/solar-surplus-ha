@@ -479,7 +479,7 @@ iOS non è supportato.
 
 Codici principali: `night_not_needed`, `solar_started`, `current_changed`, `stop_timer_started`, `stop_timer_cancelled`,
 `stop_timer`, `sunset`, `night_planned`, `night_started`, `night_done`, `night_skipped`,
-`unauthorized_charge`, `disconnected`, `disabled`, `start_failed`, `command_failed`, `stop_fallback`,
+`unauthorized_charge`, `disconnected`, `disabled`, `start_failed`, `command_failed`, `stop_fallback`, `stop_held`,
 `cloud_unreachable`, `cloud_restored`, `source_unavailable`, `source_restored`.
 
 ## File YAML facoltativo

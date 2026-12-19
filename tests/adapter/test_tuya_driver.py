@@ -261,3 +261,10 @@ async def test_online_wallbox_keeps_the_original_error(hass):
     cloud = FakeCloud([REJECTED, REJECTED, online])
     with pytest.raises(CannotConnect, match="Comando rifiutato da Tuya"):
         await wire_driver(hass, cloud).async_reboot()
+
+
+def test_reported_at_comes_from_the_property_times():
+    data = payload()
+    for item in data["result"]["properties"]:
+        item["time"] = 1797697950000 if item["code"] == "x_work_state" else 1772268949000
+    assert parse_properties(data).reported_at.timestamp() == 1797697950

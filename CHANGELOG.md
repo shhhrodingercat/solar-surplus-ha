@@ -2,6 +2,12 @@
 
 ## 0.7.3
 
+- **Corretto: stop ripetuti che facevano cadere la wallbox.** Quando la wallbox perde il collegamento
+  lo shadow continua a dire «in carica»; con la gestione spenta (o una ricarica non autorizzata)
+  l'integrazione mandava uno stop ogni 5 minuti, e ogni stop la raggiungeva appena tornava online
+  per pochi secondi, facendola cadere di nuovo (19/12: stop alle 17:19:23, sparita dalla rete alle
+  17:19:38). Ora, dopo uno stop, il successivo parte solo quando la wallbox ha mandato dati nuovi
+  (ora di aggiornamento delle proprietà nel cloud); nel registro compare `stop_held` una volta.
 - Quando Tuya rifiuta un comando, l'integrazione chiede al cloud se la wallbox è **online**. Se è
   offline il registro dice *Wallbox offline nel cloud Tuya (ultimo contatto …): il comando non può
   arrivare. Controlla il Wi-Fi della wallbox* al posto del `code 501`, e lo stop non viene ripetuto

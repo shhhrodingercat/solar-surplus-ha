@@ -603,3 +603,30 @@ async def test_stop_fallback_is_written_in_the_log(hass, integration):
     assert ("stop",) in FakeDriver.calls
     log = manager_of(integration).log
     assert any(e["code"] == "stop_fallback" and e["message"] == FakeDriver.stop_note for e in log)
+
+
+async def test_stop_is_not_repeated_until_the_wallbox_reports_again(hass, integration):
+    """19/12: offline, lo shadow diceva «in carica» e ogni stop la faceva ricadere."""
+    mgr = manager_of(integration)
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_dry_run")
+    await call(hass, "select", "select_option", "select.solar_surplus_modo_di_controllo",
+               option="Spento")  # fmt: skip
+    old = dt_util.utcnow() - timedelta(minutes=30)
+    FakeDriver.state = make_state(work_state=300, charging=True, power_w=2000, reported_at=old)
+    mgr.wallbox = FakeDriver.state
+    mgr._last_stop_sent = None  # lo stop di «Spento» non conta qui
+    FakeDriver.calls.clear()
+    await mgr.async_evaluate()
+    assert FakeDriver.calls == [("stop",)]
+
+    mgr.controller._unauthorized_until = None  # passati i 5 minuti
+    await mgr.async_evaluate()
+    assert FakeDriver.calls == [("stop",)]  # nessun dato nuovo: niente secondo stop
+    assert any(e["code"] == "stop_held" for e in mgr.log)
+
+    mgr.wallbox = FakeDriver.state = make_state(
+        work_state=300, charging=True, power_w=2000, reported_at=dt_util.utcnow()
+    )
+    mgr.controller._unauthorized_until = None
+    await mgr.async_evaluate()
+    assert FakeDriver.calls == [("stop",), ("stop",)]  # dati nuovi: si riprova
