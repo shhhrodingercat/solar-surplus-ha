@@ -479,7 +479,7 @@ iOS non è supportato.
 
 Codici principali: `night_not_needed`, `solar_started`, `current_changed`, `stop_timer_started`, `stop_timer_cancelled`,
 `stop_timer`, `sunset`, `night_planned`, `night_started`, `night_done`, `night_skipped`,
-`unauthorized_charge`, `disconnected`, `disabled`, `start_failed`, `command_failed`, `stop_fallback`,
+`unauthorized_charge`, `disconnected`, `disabled`, `start_failed`, `command_failed`, `stop_fallback`, `stop_held`,
 `cloud_unreachable`, `cloud_restored`, `source_unavailable`, `source_restored`.
 
 ## File YAML facoltativo
@@ -548,6 +548,10 @@ contatore, sole, wallbox). Controlla che i sensori scelti esistano e non siano `
 (e la stessa frase compare nel registro come `solar_waiting` quando il motivo cambia). Poi, in ordine: dry-run acceso? *Modo di controllo*
 su Automatico (non su Spento)? Auto collegata e non già in carica? Sole sopra l'orizzonte? Surplus lordo e export sopra la soglia di
 avvio (*Avvio solare*)? Per un avvio mancato vedi anche `start_failed` nel registro.
+
+**«Wallbox offline nel cloud Tuya».** La wallbox non è collegata al cloud (Wi-Fi, router, alimentazione):
+nessun comando può arrivare, mentre le letture mostrano l'ultimo stato salvato nel cloud. Controlla
+la connessione della wallbox; l'app Tuya/Smart Life la mostra offline allo stesso modo.
 
 **«Comando stop non riuscito: Comando rifiutato da Tuya: {'code': 501 …}».** Il cloud Tuya a volte
 rifiuta `x_do_charge: false`. L'integrazione ripete lo stop dopo 10 s e, se è ancora rifiutato, riavvia

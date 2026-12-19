@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.3
+
+- **Corretto: stop ripetuti che facevano cadere la wallbox.** Quando la wallbox perde il collegamento
+  lo shadow continua a dire «in carica»; con la gestione spenta (o una ricarica non autorizzata)
+  l'integrazione mandava uno stop ogni 5 minuti, e ogni stop la raggiungeva appena tornava online
+  per pochi secondi, facendola cadere di nuovo (19/12: stop alle 17:19:23, sparita dalla rete alle
+  17:19:38). Ora, dopo uno stop, il successivo parte solo quando la wallbox ha mandato dati nuovi
+  (ora di aggiornamento delle proprietà nel cloud); nel registro compare `stop_held` una volta.
+- Quando Tuya rifiuta un comando, l'integrazione chiede al cloud se la wallbox è **online**. Se è
+  offline il registro dice *Wallbox offline nel cloud Tuya (ultimo contatto …): il comando non può
+  arrivare. Controlla il Wi-Fi della wallbox* al posto del `code 501`, e lo stop non viene ripetuto
+  né seguito dal riavvio (non possono arrivare neanche quelli). Le letture dello shadow restano
+  disponibili anche offline perché sono l'ultima copia nel cloud.
+- Tolto il "riallineamento" della 0.7.1 (accendere e rispegnere `x_do_charge` prima dello stop):
+  `x_do_charge` nello shadow non viene mai aggiornato dalla wallbox (resta al valore
+  dell'installazione), quindi non dice se la ricarica è partita da sola. Lo stop torna a essere solo
+  `x_do_charge: false`, come negli script AppDaemon, con un secondo tentativo e il riavvio come ripiego.
+
 ## 0.7.2
 
 - I comandi alla wallbox partono esattamente come negli script AppDaemon `wallbox_write`:
