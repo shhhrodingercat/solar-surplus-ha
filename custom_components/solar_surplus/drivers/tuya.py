@@ -15,6 +15,7 @@ from collections.abc import Callable
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from ..core import WallboxConfig
 from .base import CannotConnect, InvalidAuth, WallboxDriver, WallboxState
@@ -23,6 +24,7 @@ _LOGGER = logging.getLogger(__name__)
 
 PROPERTIES_URL = "/v2.0/cloud/thing/{device_id}/shadow/properties"
 ISSUE_URL = "/v2.0/cloud/thing/{device_id}/shadow/properties/issue"
+DEVICE_URL = "/v1.0/devices/{device_id}"
 WORKING = 300
 CONNECTED_FROM = 200
 
@@ -35,6 +37,13 @@ def parse_properties(result: dict[str, Any]) -> WallboxState:
     if not properties:
         raise CannotConnect("Proprietà Tuya vuote")
     parsed = {item["code"]: item["value"] for item in properties}
+    times = [
+        item["time"]
+        for item in properties
+        if item.get("code") in ("x_work_state", "x_metrics", "x_work_st_debug")
+        and isinstance(item.get("time"), int | float)
+    ]
+    reported_at = dt_util.utc_from_timestamp(max(times) / 1000) if times else None
 
     work_state = int(parsed.get("x_work_state", 0))
     try:
@@ -55,7 +64,12 @@ def parse_properties(result: dict[str, Any]) -> WallboxState:
         power_w=power,
         voltage_v=voltage,
         current_a=current,
+        reported_at=reported_at,
     )
+
+
+class WallboxOffline(CannotConnect):
+    """Il cloud Tuya non vede la wallbox: i comandi non possono arrivare."""
 
 
 class TuyaWallbox(WallboxDriver):
@@ -137,7 +151,31 @@ class TuyaWallbox(WallboxDriver):
         result = await self._request(url, {"properties": alternative})
         _LOGGER.info("Comando %s (formato alternativo): %s", alternative, result)
         if not result.get("success", False):
+            await self._raise_if_offline()
             raise CannotConnect(f"Comando rifiutato da Tuya: {result}")
+
+    async def _raise_if_offline(self) -> None:
+        """Dopo un rifiuto: se il cloud dice che la wallbox è offline, lo si dice chiaramente.
+
+        Le letture dello shadow restano disponibili anche offline (sono l'ultima copia nel
+        cloud), quindi l'integrazione può credere che la wallbox carichi ancora.
+        """
+        try:
+            info = await self._request(DEVICE_URL.format(device_id=self._device_id))
+        except CannotConnect:
+            return
+        if not info.get("success", False) or info.get("result", {}).get("online") is not False:
+            return
+        seen = info["result"].get("update_time")
+        when = (
+            f" (ultimo contatto {dt_util.as_local(dt_util.utc_from_timestamp(seen)):%d/%m %H:%M})"
+            if isinstance(seen, int | float)
+            else ""
+        )
+        raise WallboxOffline(
+            f"Wallbox offline nel cloud Tuya{when}: il comando non può arrivare. "
+            "Controlla il Wi-Fi della wallbox"
+        )
 
     # ------------------------------------------------------------------ interfaccia
 
@@ -187,6 +225,8 @@ class TuyaWallbox(WallboxDriver):
         try:
             await self._issue({"x_do_charge": False})
             return None
+        except WallboxOffline:
+            raise  # né ripetere né riavviare può funzionare finché è offline
         except CannotConnect as first:
             _LOGGER.warning(
                 "Stop rifiutato, nuovo tentativo tra %ss: %s", cfg.stop_retry_delay_s, first
@@ -194,15 +234,10 @@ class TuyaWallbox(WallboxDriver):
             error = first
         await asyncio.sleep(cfg.stop_retry_delay_s)
         try:
-            if await self._started_by_itself():
-                # ricarica partita da sola alla connessione: il comando risulta già spento e
-                # Tuya rifiuta di spegnerlo di nuovo. Lo si accende e lo si rispegne.
-                await self._issue({"x_do_charge": True})
-                await asyncio.sleep(cfg.stop_retry_delay_s)
-                await self._issue({"x_do_charge": False})
-                return "Ricarica partita da sola: stop riuscito riallineando il comando"
             await self._issue({"x_do_charge": False})
             return "Stop riuscito al secondo tentativo"
+        except WallboxOffline:
+            raise
         except CannotConnect as second:
             error = second
         if not cfg.reboot_on_stop_failure:
@@ -227,24 +262,15 @@ class TuyaWallbox(WallboxDriver):
         )
         return "Stop rifiutato da Tuya: wallbox riavviata per interrompere la ricarica"
 
-    async def _started_by_itself(self) -> bool:
-        """La wallbox carica ma il comando `x_do_charge` risulta spento."""
-        try:
-            state = await self.async_read()
-        except CannotConnect:
-            return False
-        return state.charging and not state.do_charge
-
     async def _after_stop_reboot(self) -> None:
         cfg = self._cfg()
         try:
             await asyncio.sleep(cfg.reboot_delay_s)
             state = await self.async_read()
-            if state.charging or state.do_charge:
+            # x_do_charge nello shadow non si aggiorna mai (la wallbox non lo riporta): conta
+            # solo lo stato di lavoro e la potenza
+            if state.charging:
                 _LOGGER.warning("Dopo il riavvio la wallbox carica ancora: ripeto lo stop")
-                if state.charging and not state.do_charge:
-                    await self._issue({"x_do_charge": True})
-                    await asyncio.sleep(cfg.stop_retry_delay_s)
                 await self._issue({"x_do_charge": False})
         except asyncio.CancelledError:
             raise

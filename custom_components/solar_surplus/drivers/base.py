@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import datetime
 
 
 class CannotConnect(Exception):
@@ -25,6 +26,8 @@ class WallboxState:
     power_w: float
     voltage_v: float
     current_a: float
+    reported_at: datetime | None = None
+    """Ultimo dato mandato dalla wallbox al cloud (lo shadow resta leggibile anche offline)."""
 
 
 class WallboxDriver(ABC):
