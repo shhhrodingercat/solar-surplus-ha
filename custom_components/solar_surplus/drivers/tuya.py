@@ -226,13 +226,6 @@ class TuyaWallbox(WallboxDriver):
             error = first
         await asyncio.sleep(cfg.stop_retry_delay_s)
         try:
-            if await self._started_by_itself():
-                # ricarica partita da sola alla connessione: il comando risulta già spento e
-                # Tuya rifiuta di spegnerlo di nuovo. Lo si accende e lo si rispegne.
-                await self._issue({"x_do_charge": True})
-                await asyncio.sleep(cfg.stop_retry_delay_s)
-                await self._issue({"x_do_charge": False})
-                return "Ricarica partita da sola: stop riuscito riallineando il comando"
             await self._issue({"x_do_charge": False})
             return "Stop riuscito al secondo tentativo"
         except WallboxOffline:
@@ -261,24 +254,15 @@ class TuyaWallbox(WallboxDriver):
         )
         return "Stop rifiutato da Tuya: wallbox riavviata per interrompere la ricarica"
 
-    async def _started_by_itself(self) -> bool:
-        """La wallbox carica ma il comando `x_do_charge` risulta spento."""
-        try:
-            state = await self.async_read()
-        except CannotConnect:
-            return False
-        return state.charging and not state.do_charge
-
     async def _after_stop_reboot(self) -> None:
         cfg = self._cfg()
         try:
             await asyncio.sleep(cfg.reboot_delay_s)
             state = await self.async_read()
-            if state.charging or state.do_charge:
+            # x_do_charge nello shadow non si aggiorna mai (la wallbox non lo riporta): conta
+            # solo lo stato di lavoro e la potenza
+            if state.charging:
                 _LOGGER.warning("Dopo il riavvio la wallbox carica ancora: ripeto lo stop")
-                if state.charging and not state.do_charge:
-                    await self._issue({"x_do_charge": True})
-                    await asyncio.sleep(cfg.stop_retry_delay_s)
                 await self._issue({"x_do_charge": False})
         except asyncio.CancelledError:
             raise

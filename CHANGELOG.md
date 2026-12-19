@@ -7,6 +7,10 @@
   arrivare. Controlla il Wi-Fi della wallbox* al posto del `code 501`, e lo stop non viene ripetuto
   né seguito dal riavvio (non possono arrivare neanche quelli). Le letture dello shadow restano
   disponibili anche offline perché sono l'ultima copia nel cloud.
+- Tolto il "riallineamento" della 0.7.1 (accendere e rispegnere `x_do_charge` prima dello stop):
+  `x_do_charge` nello shadow non viene mai aggiornato dalla wallbox (resta al valore
+  dell'installazione), quindi non dice se la ricarica è partita da sola. Lo stop torna a essere solo
+  `x_do_charge: false`, come negli script AppDaemon, con un secondo tentativo e il riavvio come ripiego.
 
 ## 0.7.2
 
