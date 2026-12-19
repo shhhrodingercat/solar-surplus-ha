@@ -108,8 +108,11 @@ class TuyaWallbox(WallboxDriver):
         if self._cloud is None:
             self._cloud = self._connect_sync()
         try:
+            # stessa chiamata degli script AppDaemon: action esplicita, corpo {"properties": ...}
             result = (
-                self._cloud.cloudrequest(url, post=post) if post else self._cloud.cloudrequest(url)
+                self._cloud.cloudrequest(url, action="POST", post=post)
+                if post
+                else self._cloud.cloudrequest(url)
             )
         except Exception as err:  # errori di rete della libreria
             self._cloud = None
@@ -126,11 +129,13 @@ class TuyaWallbox(WallboxDriver):
     async def _issue(self, properties: dict[str, Any]) -> None:
         url = ISSUE_URL.format(device_id=self._device_id)
         result = await self._request(url, {"properties": properties})
+        _LOGGER.info("Comando %s: %s", properties, result)
         if result.get("success", False):
             return
         # formato alternativo, già usato dal vecchio driver
         alternative = [{"code": code, "value": value} for code, value in properties.items()]
         result = await self._request(url, {"properties": alternative})
+        _LOGGER.info("Comando %s (formato alternativo): %s", alternative, result)
         if not result.get("success", False):
             raise CannotConnect(f"Comando rifiutato da Tuya: {result}")
 

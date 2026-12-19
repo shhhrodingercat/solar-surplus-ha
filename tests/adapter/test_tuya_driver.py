@@ -207,3 +207,55 @@ async def test_self_started_charge_is_stopped_by_realigning_the_command(hass, no
     assert note.startswith("Ricarica partita da sola")
     assert drv.sent[-2:] == [{"x_do_charge": True}, {"x_do_charge": False}]
     assert {"x_do_reboot": True} not in drv.sent
+
+
+class FakeCloud:
+    """Registra le chiamate a tinytuya.Cloud.cloudrequest così come arrivano."""
+
+    def __init__(self, answers):
+        self.calls: list = []
+        self.answers = list(answers)
+
+    def cloudrequest(self, url, action=None, post=None, query=None):
+        self.calls.append({"url": url, "action": action, "post": post})
+        return self.answers.pop(0)
+
+
+def wire_driver(hass, cloud):
+    drv = TuyaWallbox(
+        hass,
+        region="eu",
+        api_key="k",
+        api_secret="s",
+        device_id="dev",
+        wallbox_cfg=lambda: WallboxConfig(),
+    )
+    drv._cloud = cloud
+    return drv
+
+
+ISSUE = "/v2.0/cloud/thing/dev/shadow/properties/issue"
+
+
+@pytest.mark.parametrize(
+    ("command", "properties"),
+    [
+        (lambda d: d.async_stop(), {"x_do_charge": False}),
+        (lambda d: d.async_reboot(), {"x_do_reboot": True}),
+        (lambda d: d.async_set_current(10), {"x_charge_current": 10}),
+    ],
+)
+async def test_commands_are_sent_like_the_appdaemon_scripts(hass, command, properties):
+    cloud = FakeCloud([{"success": True}])
+    await command(wire_driver(hass, cloud))
+    assert cloud.calls == [{"url": ISSUE, "action": "POST", "post": {"properties": properties}}]
+
+
+async def test_alternative_format_matches_the_appdaemon_script(hass):
+    cloud = FakeCloud([REJECTED, {"success": True}])
+    await wire_driver(hass, cloud).async_reboot()
+    assert cloud.calls[1] == {
+        "url": ISSUE,
+        "action": "POST",
+        "post": {"properties": [{"code": "x_do_reboot", "value": True}]},
+    }
