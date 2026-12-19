@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.2
+
+- I comandi alla wallbox partono esattamente come negli script AppDaemon `wallbox_write`:
+  `cloudrequest(url, action="POST", post={"properties": {...}})`, poi il formato alternativo
+  `[{"code": ..., "value": ...}]`. Prima `action` non era passato (tinytuya lo ricavava da solo,
+  con la stessa richiesta HTTP), ora un test lo fissa.
+- Ogni comando scrive nel log di Home Assistant la risposta completa di Tuya (con `tid`), come
+  facevano gli script.
+
 ## 0.7.1
 
 - **Corretto**: quando il cloud Tuya rifiutava lo stop (`code 501`, *request fail with unkown
