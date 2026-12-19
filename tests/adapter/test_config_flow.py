@@ -187,6 +187,10 @@ async def test_unreachable_device(hass, fake_driver):
 
 async def test_options_flow_changes_the_measurement_scheme(hass, integration):
     result = await hass.config_entries.options.async_init(integration.entry_id)
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "measure_start"}
+    )
     assert result["step_id"] == "measure"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"profile": "grid_signed"}
@@ -276,3 +280,29 @@ async def test_check_step_speaks_english_when_home_assistant_does(hass, fake_dri
     result = await configure(hass, result["flow_id"], {"profile": "grid_signed"})
     result = await configure(hass, result["flow_id"], {"meter": "sensor.rete"})
     assert "feeding about 1200 W into the grid" in result["description_placeholders"]["result"]
+
+
+async def test_options_flow_sets_and_clears_local_control(hass, integration):
+    result = await hass.config_entries.options.async_init(integration.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "local"}
+    )
+    assert result["step_id"] == "local"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"local_host": "192.168.88.98", "local_key": "k" * 16, "local_version": "3.5"},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert integration.data["local_host"] == "192.168.88.98"
+    assert integration.data["local_key"] == "k" * 16
+
+    result = await hass.config_entries.options.async_init(integration.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "local"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"local_host": "", "local_version": "3.5"}
+    )
+    await hass.async_block_till_done()
+    assert "local_host" not in integration.data and "local_key" not in integration.data

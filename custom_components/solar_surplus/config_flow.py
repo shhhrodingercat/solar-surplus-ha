@@ -38,9 +38,13 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_DRIVER,
     CONF_INITIAL_SETTINGS,
+    CONF_LOCAL_HOST,
+    CONF_LOCAL_KEY,
+    CONF_LOCAL_VERSION,
     CONF_SOURCES,
     DEFAULT_DRIVER,
     DOMAIN,
+    LOCAL_VERSIONS,
 )
 from .core import DAYS, WallboxConfig, load_config
 from .core.config import DEFAULT_WORK_DAYS
@@ -439,6 +443,40 @@ class SolarSurplusOptionsFlow(MeasureStepsMixin, OptionsFlow):
     """Ripete schema di misura, sensori ed extra senza rifare la configurazione."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="init", menu_options=["measure_start", "local"])
+
+    async def async_step_local(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Controllo in LAN (tinytuya): IP, local key e protocollo. Campi vuoti = solo cloud."""
+        data = self.config_entry.data
+        if user_input is not None:
+            host = (user_input.get(CONF_LOCAL_HOST) or "").strip()
+            key = (user_input.get(CONF_LOCAL_KEY) or "").strip() or data.get(CONF_LOCAL_KEY, "")
+            new = {**data, CONF_LOCAL_VERSION: user_input[CONF_LOCAL_VERSION]}
+            if host and key:
+                new.update({CONF_LOCAL_HOST: host, CONF_LOCAL_KEY: key})
+            else:
+                new.pop(CONF_LOCAL_HOST, None)
+                new.pop(CONF_LOCAL_KEY, None)
+            self.hass.config_entries.async_update_entry(self.config_entry, data=new)
+            return self.async_create_entry(data={})
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_LOCAL_HOST, description={"suggested_value": data.get(CONF_LOCAL_HOST, "")}
+                ): str,
+                vol.Optional(CONF_LOCAL_KEY): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+                vol.Required(
+                    CONF_LOCAL_VERSION, default=data.get(CONF_LOCAL_VERSION, "3.5")
+                ): SelectSelector(SelectSelectorConfig(options=LOCAL_VERSIONS)),
+            }
+        )
+        return self.async_show_form(step_id="local", data_schema=schema)
+
+    async def async_step_measure_start(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         data = self.config_entry.data
         self._data = {
             **(data.get(CONF_SOURCES) or {}),

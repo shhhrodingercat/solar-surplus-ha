@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- **Controllo in rete locale (LAN)**: in *Configura › Controllo in rete locale* metti IP e local key
+  della wallbox (protocollo 3.5 per la dé). Letture e comandi passano direttamente in LAN con
+  tinytuya: niente cloud, niente `501`, risposta in circa un secondo. I DP sono quelli del modello
+  cloud (101 stato, 102 misure, 109 stato di debug, 140 avvio/stop, 142 riavvio, 150 corrente);
+  il 141 (reset di fabbrica) non può essere scritto. Se la LAN non risponde si usa il cloud.
+
 ## 0.7.3
 
 - **Corretto: stop ripetuti che facevano cadere la wallbox.** Quando la wallbox perde il collegamento
