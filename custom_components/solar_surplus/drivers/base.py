@@ -41,7 +41,8 @@ class WallboxDriver(ABC):
         """Avvia la ricarica (può richiedere minuti: reboot, attese)."""
 
     @abstractmethod
-    async def async_stop(self) -> None: ...
+    async def async_stop(self) -> str | None:
+        """Ferma la ricarica. Restituisce una nota se è servito un ripiego (es. riavvio)."""
 
     @abstractmethod
     async def async_reboot(self) -> None: ...

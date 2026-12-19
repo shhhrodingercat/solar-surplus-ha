@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -77,6 +78,8 @@ class TuyaWallbox(WallboxDriver):
         self._cloud: Any = None
         self._lock = asyncio.Lock()
         self._start_task: asyncio.Task[None] | None = None
+        self._stop_check_task: asyncio.Task[None] | None = None
+        self._last_stop_reboot: float | None = None
 
     # ------------------------------------------------------------------ cloud
 
@@ -144,6 +147,7 @@ class TuyaWallbox(WallboxDriver):
 
     async def async_start(self, amps: int) -> None:
         await self._cancel_start()
+        await self._cancel_stop_check()
         self._start_task = self._hass.async_create_background_task(
             self._start_sequence(amps), name="solar_surplus_start"
         )
@@ -166,15 +170,94 @@ class TuyaWallbox(WallboxDriver):
         except Exception:
             _LOGGER.exception("Avvio della ricarica non riuscito")
 
-    async def async_stop(self) -> None:
+    async def async_stop(self) -> str | None:
+        """Ferma la ricarica; se Tuya rifiuta lo stop, riprova e poi riavvia la wallbox.
+
+        Il cloud a volte risponde 501 a `x_do_charge: false` (lo stesso capita all'avvio, per
+        questo esiste il riavvio prima dell'avvio). Il riavvio apre il contattore e interrompe
+        la ricarica; dopo il riavvio si verifica lo stato e si ripete lo stop.
+        """
         await self._cancel_start()
-        await self._issue({"x_do_charge": False})
+        cfg = self._cfg()
+        try:
+            await self._issue({"x_do_charge": False})
+            return None
+        except CannotConnect as first:
+            _LOGGER.warning(
+                "Stop rifiutato, nuovo tentativo tra %ss: %s", cfg.stop_retry_delay_s, first
+            )
+            error = first
+        await asyncio.sleep(cfg.stop_retry_delay_s)
+        try:
+            if await self._started_by_itself():
+                # ricarica partita da sola alla connessione: il comando risulta già spento e
+                # Tuya rifiuta di spegnerlo di nuovo. Lo si accende e lo si rispegne.
+                await self._issue({"x_do_charge": True})
+                await asyncio.sleep(cfg.stop_retry_delay_s)
+                await self._issue({"x_do_charge": False})
+                return "Ricarica partita da sola: stop riuscito riallineando il comando"
+            await self._issue({"x_do_charge": False})
+            return "Stop riuscito al secondo tentativo"
+        except CannotConnect as second:
+            error = second
+        if not cfg.reboot_on_stop_failure:
+            raise error
+        now = time.monotonic()
+        cooldown = cfg.stop_reboot_cooldown_min * 60
+        if self._last_stop_reboot is not None and now - self._last_stop_reboot < cooldown:
+            raise CannotConnect(
+                f"{error} (riavvio di emergenza già fatto da meno di "
+                f"{cfg.stop_reboot_cooldown_min:.0f} min)"
+            )
+        try:
+            await self.async_reboot()
+        except CannotConnect as reboot_error:
+            raise CannotConnect(
+                f"{error}; anche il riavvio è stato rifiutato: {reboot_error}"
+            ) from None
+        self._last_stop_reboot = now
+        await self._cancel_stop_check()
+        self._stop_check_task = self._hass.async_create_background_task(
+            self._after_stop_reboot(), name="solar_surplus_stop_check"
+        )
+        return "Stop rifiutato da Tuya: wallbox riavviata per interrompere la ricarica"
+
+    async def _started_by_itself(self) -> bool:
+        """La wallbox carica ma il comando `x_do_charge` risulta spento."""
+        try:
+            state = await self.async_read()
+        except CannotConnect:
+            return False
+        return state.charging and not state.do_charge
+
+    async def _after_stop_reboot(self) -> None:
+        cfg = self._cfg()
+        try:
+            await asyncio.sleep(cfg.reboot_delay_s)
+            state = await self.async_read()
+            if state.charging or state.do_charge:
+                _LOGGER.warning("Dopo il riavvio la wallbox carica ancora: ripeto lo stop")
+                if state.charging and not state.do_charge:
+                    await self._issue({"x_do_charge": True})
+                    await asyncio.sleep(cfg.stop_retry_delay_s)
+                await self._issue({"x_do_charge": False})
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            _LOGGER.exception("Verifica dopo il riavvio di emergenza non riuscita")
 
     async def async_reboot(self) -> None:
         await self._issue({"x_do_reboot": True})
 
     async def async_shutdown(self) -> None:
         await self._cancel_start()
+        await self._cancel_stop_check()
+
+    async def _cancel_stop_check(self) -> None:
+        task, self._stop_check_task = self._stop_check_task, None
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     async def _cancel_start(self) -> None:
         task, self._start_task = self._start_task, None

@@ -57,6 +57,7 @@ class FakeDriver(WallboxDriver):
     state: WallboxState = make_state()
     calls: list[tuple] = []
     read_error: Exception | None = None
+    stop_note: str | None = None
 
     def __init__(self, hass, **kwargs) -> None:
         self.kwargs = kwargs
@@ -66,6 +67,7 @@ class FakeDriver(WallboxDriver):
         cls.state = make_state()
         cls.calls = []
         cls.read_error = None
+        cls.stop_note = None
 
     async def async_read(self) -> WallboxState:
         if FakeDriver.read_error is not None:
@@ -79,8 +81,9 @@ class FakeDriver(WallboxDriver):
     async def async_start(self, amps: int) -> None:
         FakeDriver.calls.append(("start", amps))
 
-    async def async_stop(self) -> None:
+    async def async_stop(self) -> str | None:
         FakeDriver.calls.append(("stop",))
+        return FakeDriver.stop_note
 
     async def async_reboot(self) -> None:
         FakeDriver.calls.append(("reboot",))

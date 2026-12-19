@@ -801,8 +801,10 @@ class SolarSurplusManager:
                     seconds=self.driver.start_latency_s + self.loaded.driver.start_confirm_s
                 )
             elif command.kind is CommandKind.STOP:
-                await self.driver.async_stop()
+                note = await self.driver.async_stop()
                 self._pending_start_deadline = None
+                if note:
+                    self._record_system("stop_fallback", note, "warning")
             elif command.kind is CommandKind.SET_CURRENT and command.current_a:
                 await self.driver.async_set_current(command.current_a)
         except CannotConnect as err:

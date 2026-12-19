@@ -74,6 +74,12 @@ class WallboxConfig:
     start_command_delay_s: int = 30
     stop_latency_s: int = 30
     unauthorized_stop_throttle_min: float = 5.0
+    stop_retry_delay_s: int = 10
+    """Attesa prima di ripetere uno stop rifiutato dal cloud."""
+    reboot_on_stop_failure: bool = True
+    """Se lo stop viene rifiutato due volte, la wallbox si riavvia per interrompere la ricarica."""
+    stop_reboot_cooldown_min: float = 30.0
+    """Intervallo minimo tra due riavvii di emergenza (evita una wallbox che si riavvia in loop)."""
 
 
 @dataclass
