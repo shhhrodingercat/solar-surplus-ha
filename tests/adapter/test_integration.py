@@ -630,3 +630,30 @@ async def test_stop_is_not_repeated_until_the_wallbox_reports_again(hass, integr
     mgr.controller._unauthorized_until = None
     await mgr.async_evaluate()
     assert FakeDriver.calls == [("stop",), ("stop",)]  # dati nuovi: si riprova
+
+
+async def test_held_stop_is_retried_after_15_minutes_and_on_explicit_off(hass, integration):
+    mgr = manager_of(integration)
+    await call(hass, "switch", "turn_off", "switch.solar_surplus_dry_run")
+    await call(hass, "select", "select_option", "select.solar_surplus_modo_di_controllo",
+               option="Spento")  # fmt: skip
+    old = dt_util.utcnow() - timedelta(hours=1)
+    mgr.wallbox = FakeDriver.state = make_state(
+        work_state=300, charging=True, power_w=2000, reported_at=old
+    )
+    mgr._last_stop_sent = dt_util.utcnow()
+    mgr.controller._unauthorized_until = None
+    FakeDriver.calls.clear()
+    await mgr.async_evaluate()
+    assert FakeDriver.calls == []  # trattenuto
+
+    mgr._last_stop_sent = dt_util.utcnow() - timedelta(minutes=16)
+    mgr.controller._unauthorized_until = None
+    await mgr.async_evaluate()
+    assert FakeDriver.calls == [("stop",)]  # dopo 15 minuti si riprova
+
+    FakeDriver.calls.clear()
+    mgr.controller._unauthorized_until = None
+    await call(hass, "select", "select_option", "select.solar_surplus_modo_di_controllo",
+               option="Spento")  # fmt: skip
+    assert ("stop",) in FakeDriver.calls  # scelta esplicita: parte subito

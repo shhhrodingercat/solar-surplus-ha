@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- **Corretto**: lo «stop non ripetuto» poteva bloccare gli stop per sempre se la wallbox non
+  mandava più dati (22/12: in carica e fuori rete, nessun nuovo stop). Ora uno stop trattenuto si
+  ripete comunque dopo 15 minuti, e mettere *Modo di controllo* su *Spento* manda sempre lo stop.
+
 ## 0.8.0
 
 - **Controllo in rete locale (LAN)**: in *Configura › Controllo in rete locale* metti IP e local key
