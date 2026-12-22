@@ -5,6 +5,8 @@
 - **Corretto**: lo «stop non ripetuto» poteva bloccare gli stop per sempre se la wallbox non
   mandava più dati (22/12: in carica e fuori rete, nessun nuovo stop). Ora uno stop trattenuto si
   ripete comunque dopo 15 minuti, e mettere *Modo di controllo* su *Spento* manda sempre lo stop.
+- Se la wallbox non risponde in LAN, per 5 minuti si usa solo il cloud invece di ritentare la
+  connessione locale a ogni lettura.
 
 ## 0.8.0
 

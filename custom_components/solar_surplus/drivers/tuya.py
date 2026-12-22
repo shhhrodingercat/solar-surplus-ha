@@ -38,6 +38,7 @@ LOCAL_DPS = {
     "x_do_reboot": 142,
     "x_charge_current": 150,
 }
+LOCAL_RETRY_S = 300  # dopo un errore in LAN, prossimo tentativo tra 5 minuti
 LOCAL_WRITABLE = {"x_do_charge", "x_do_reboot", "x_charge_current"}
 
 
@@ -107,6 +108,7 @@ class TuyaWallbox(WallboxDriver):
         self._local_key = (local_key or "").strip() or None
         self._local_version = float(local_version)
         self._local_failed = False
+        self._local_retry_at: float | None = None
         self._region = region
         self._key = api_key
         self._secret = api_secret
@@ -167,7 +169,10 @@ class TuyaWallbox(WallboxDriver):
 
     @property
     def local(self) -> bool:
-        return bool(self._local_host and self._local_key)
+        """LAN configurata e non in pausa dopo un errore (non si insiste su una wallbox giù)."""
+        if not (self._local_host and self._local_key):
+            return False
+        return self._local_retry_at is None or time.monotonic() >= self._local_retry_at
 
     def _local_sync(self, values: dict[int, Any] | None = None) -> dict[str, Any]:
         import tinytuya
@@ -201,12 +206,14 @@ class TuyaWallbox(WallboxDriver):
         if self._local_failed:
             _LOGGER.info("Wallbox di nuovo raggiungibile in LAN")
             self._local_failed = False
+        self._local_retry_at = None
         return result
 
     def _local_down(self, err: Exception) -> None:
         if not self._local_failed:
             _LOGGER.warning("LAN non disponibile, uso il cloud: %s", err)
         self._local_failed = True
+        self._local_retry_at = time.monotonic() + LOCAL_RETRY_S
 
     async def _issue(self, properties: dict[str, Any]) -> None:
         if self.local:
