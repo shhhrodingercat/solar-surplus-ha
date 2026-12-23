@@ -358,3 +358,13 @@ async def test_factory_reset_can_never_be_written_on_the_lan(hass, fake_lan):
     with pytest.raises(CannotConnect, match="non scrivibili"):
         await drv._issue({"x_do_reset": True})
     assert fake_lan.sent == []
+
+
+async def test_lan_pauses_after_a_failure(hass, fake_lan):
+    fake_lan.answer = {"Error": "Network Error: Device Unreachable", "Err": "905"}
+    cloud = FakeCloud([{"success": True}, {"success": True}])
+    drv = lan_driver(hass, cloud)
+    await drv.async_set_current(8)
+    await drv.async_set_current(9)
+    assert fake_lan.sent == [(150, 8)]  # il secondo comando va subito al cloud
+    assert len(cloud.calls) == 2

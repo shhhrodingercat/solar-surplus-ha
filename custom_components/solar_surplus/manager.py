@@ -87,6 +87,8 @@ def _parse_hhmm(value: str) -> tuple[int, int]:
 
 # stop che il controllore ripete da solo finché vede la wallbox in carica
 REPEATED_STOPS = {"unauthorized", "disabled"}
+# oltre questo tempo uno stop si ripete anche senza dati nuovi (la wallbox potrebbe caricare)
+STOP_HOLD_MAX = timedelta(minutes=15)
 
 
 class SolarSurplusManager:
@@ -572,6 +574,7 @@ class SolarSurplusManager:
             raise ServiceValidationError(f"Modo di controllo sconosciuto: {value}")
         async with self._eval_lock:
             self.enabled = value != "Spento"
+            self._last_stop_sent = None  # scelta esplicita: lo stop parte comunque
             inp = self._build_inputs(strict=False)
             if inp is None:
                 raise ServiceValidationError("Wallbox non raggiungibile")
@@ -833,7 +836,8 @@ class SolarSurplusManager:
         """
         sent = self._last_stop_sent
         reported = self.wallbox.reported_at if self.wallbox else None
-        if sent is None or reported is None or reported > sent:
+        expired = sent is not None and dt_util.utcnow() - sent >= STOP_HOLD_MAX
+        if sent is None or reported is None or reported > sent or expired:
             self._stop_held = False
             return False
         if not self._stop_held:
