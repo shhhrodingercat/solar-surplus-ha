@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Solar Surplus</title>
+  <defs>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC21A"/>
+      <stop offset="1" stop-color="#FF9100"/>
+    </linearGradient>
+    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <path d="M104 356L142 268Q156 236 190 236H322Q356 236 370 268L408 356Q436 368 436 402V486Q436 512 410 512H396Q370 512 370 486V474H142V486Q142 512 116 512H102Q76 512 76 486V402Q76 368 104 356Z" fill="#000" stroke="#000" stroke-width="36"/>
+    </mask>
+  </defs>
+  <g mask="url(#gap)">
+    <path d="M120 256A136 136 0 0 1 392 256Z" fill="url(#sun)"/>
+    <path d="M78.0 256.0L20.0 256.0M101.8 167.0L51.6 138.0M167.0 101.8L138.0 51.6M256.0 78.0L256.0 20.0M345.0 101.8L374.0 51.6M410.2 167.0L460.4 138.0M434.0 256.0L492.0 256.0" stroke="#FFAE0D" stroke-width="40" stroke-linecap="round"/>
+  </g>
+  <path fill="#0E9F83" fill-rule="evenodd" d="M104 356L142 268Q156 236 190 236H322Q356 236 370 268L408 356Q436 368 436 402V486Q436 512 410 512H396Q370 512 370 486V474H142V486Q142 512 116 512H102Q76 512 76 486V402Q76 368 104 356ZM160 346L182 292Q187 280 200 280H312Q325 280 330 292L352 346Z"/>
+  <path fill="#FFC21A" d="M272 364L212 420H250L240 458L300 402H262Z"/>
+  <circle cx="134" cy="415" r="22" fill="#fff"/>
+  <circle cx="378" cy="415" r="22" fill="#fff"/>
+</svg>
