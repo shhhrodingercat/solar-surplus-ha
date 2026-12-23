@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2
+
+- **Logo**: l'integrazione ha icona e logo propri (sole, auto e fulmine), anche per il tema scuro.
+  Home Assistant li mostra dalla versione 2026.3; con versioni precedenti tutto funziona come prima,
+  senza icona. I sorgenti SVG sono in `docs/brand`.
+
 ## 0.8.1
 
 - **Corretto**: lo «stop non ripetuto» poteva bloccare gli stop per sempre se la wallbox non

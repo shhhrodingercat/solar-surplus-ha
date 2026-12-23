@@ -1,5 +1,10 @@
 # Solar Surplus
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/shhhrodingercat/solar-surplus-ha/main/custom_components/solar_surplus/brand/dark_logo.png">
+  <img alt="Logo di Solar Surplus" src="https://raw.githubusercontent.com/shhhrodingercat/solar-surplus-ha/main/custom_components/solar_surplus/brand/logo.png" height="128">
+</picture>
+
 **Ricarica la tua auto con l'energia solare che avanza, senza mai andare alla cieca: Home Assistant, wallbox Tuya, dry-run e soglie che regoli tu.**
 
 ## Indice
